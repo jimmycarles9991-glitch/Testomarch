@@ -8,7 +8,7 @@ import unittest.mock
 
 PROJECT = Path(__file__).resolve().parents[1]
 SESSION = PROJECT / 'desktop/configuration/login-session'
-START, END = '# A board with a GPU', 'export PATH=/usr/local/bin:/usr/bin'
+START, END = "# The iPad 6's GPU", 'export PATH=/usr/local/bin:/usr/bin'
 
 
 PROBE = '/usr/lib/omarchy-a/gpu-probe'
@@ -123,41 +123,14 @@ class Session(unittest.TestCase):
         self.assertNotIn('LIBVA_DRIVER_NAME', env)
         self.assertNotIn('MOZ_DISABLE_RDD_SANDBOX', env)
 
-    def test_a12_desktop_draws_on_mesas_own_driver(self):
-        # The iPhone XR: agx has a render node and a card without outputs; the screen is simpledrm's.
-        a12 = {'drm/renderD128': ('soc/gpu', 'agx'), 'drm/card1': ('soc/gpu', 'agx'),
-               'drm/card0': ('soc/framebuffer', 'simple-framebuffer')}
-        env = self.run_session(a12, probe='echo "GPU-PROBE PASS renderer=Apple A12 (G11P 11)"')
-        self.assertEqual(self.probe_args.split(), ['/dev/dri/renderD128', '/dev/dri/card0'])
-        self.assertEqual(env['WLR_RENDERER'], 'gles2')
-        self.assertEqual(env['WLR_RENDER_DRM_DEVICE'], '/dev/dri/renderD128')
-        self.assertEqual(env['WLR_DRM_DEVICES'], '/dev/dri/card0')
-        self.assertEqual(env['WLR_SCENE_DISABLE_DIRECT_SCANOUT'], '1')
-        # asahi draws OpenGL itself: no Zink and none of the PowerVR driver's switches.
-        for name in ('MESA_LOADER_DRIVER_OVERRIDE', 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER', 'GSK_RENDERER',
-                     'LIBGL_ALWAYS_SOFTWARE'):
-            self.assertNotIn(name, env)
-        self.assertRegex(self.journal, r'^GPU desktop after \d+\.\d s: GPU-PROBE PASS renderer=Apple A12')
-
-    def test_a11_desktop_draws_on_mesas_own_driver(self):
-        # The iPhone 8, 8 Plus and X: a powervr device, but Mesa's asahi and Honeykrisp drive it, not Zink.
-        a11 = {'drm/renderD128': ('soc/gpu', 'powervr', 'apple,t8015-gpu'), 'drm/card1': ('soc/gpu', 'powervr'),
-               'drm/card0': ('soc/framebuffer', 'simple-framebuffer')}
-        env = self.run_session(a11, probe='echo "GPU-PROBE PASS renderer=Apple A11 (G10P 10)"')
-        self.assertEqual(self.probe_args.split(), ['/dev/dri/renderD128', '/dev/dri/card0'])
-        probe_env = dict(line.split('=', 1) for line in self.probe_env.splitlines() if '=' in line)
-        self.assertEqual((env['WLR_RENDERER'], env['WLR_DRM_DEVICES']), ('gles2', '/dev/dri/card0'))
-        for name in ('MESA_LOADER_DRIVER_OVERRIDE', 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER', 'GSK_RENDERER',
-                     'LIBGL_ALWAYS_SOFTWARE'):
-            self.assertNotIn(name, env)
-            self.assertNotIn(name, probe_env)
-        # The A10 and older (another compatible, or none) keep Zink on powervr's Vulkan.
-        a10 = {**a11, 'drm/renderD128': ('soc/gpu', 'powervr', 'apple,t8010-gpu')}
-        self.assertEqual(self.run_session(a10)['MESA_LOADER_DRIVER_OVERRIDE'], 'zink')
-        # A failing probe (the A11's read-back still black) keeps the software desktop, with the reason.
-        env = self.run_session(a11, probe='echo "GPU-PROBE FAIL: drew green, read back 0,0,0" >&2\nexit 1')
-        self.assertEqual(env, self.SOFTWARE)
-        self.assertEqual(self.journal, 'software desktop: GPU-PROBE FAIL: drew green, read back 0,0,0\n')
+    def test_other_gpus_are_not_this_boards(self):
+        # agx and SGX render nodes are not the iPad 6's PowerVR: no probe, software desktop.
+        for driver in ('agx', 'apple-sgx'):
+            devices = {'drm/renderD128': ('soc/gpu', driver), 'drm/card1': ('soc/gpu', driver),
+                       'drm/card0': ('soc/framebuffer', 'simple-framebuffer')}
+            with self.subTest(driver=driver):
+                self.assertEqual(self.run_session(devices), self.SOFTWARE)
+                self.assertEqual((self.probe_args, self.journal), (None, None))
 
     def test_probe_waits_for_udevs_device_files(self):
         # /dev/dri's files exist before udev lets the user open them: the probe runs once it can.
@@ -166,38 +139,9 @@ class Session(unittest.TestCase):
         self.assertEqual(self.probe_args.split(), ['/dev/dri/renderD128', '/dev/dri/card1'])
         self.assertRegex(self.journal, r'^GPU desktop after')
 
-    SGX = {'drm/card0': ('soc/framebuffer', 'simple-framebuffer'),
-           'drm/card1': ('soc/gpu', 'apple-sgx'), 'drm/renderD128': ('soc/gpu', 'apple-sgx'),
-           'drm/card1-Unknown-1': ('soc/gpu/drm/card1', 'none')}
-
-    def test_a5_desktop_opens_the_gpu_card_not_simpledrm(self):
-        # simpledrm and apple-sgx are two cards on one screen; the software desktop opens apple-sgx's only.
-        env = self.run_session(self.SGX, icd=False)
-        self.assertEqual(env, {**self.SOFTWARE, 'WLR_DRM_DEVICES': '/dev/dri/card1'})
-        self.assertIsNone(self.probe_args)
-        self.assertIn('software desktop: this image has no OpenGL ES driver', self.journal)
-        # A board with simpledrm alone leaves wlroots its own choice.
-        self.assertEqual(self.run_session({'drm/card0': ('soc/framebuffer', 'simple-framebuffer')}), self.SOFTWARE)
-
-    def test_sgx_draws_on_its_own_card(self):
-        # The SGX543's card is its display and its GPU: the probe and Labwc use that card, Mesa's sgx draws
-        # OpenGL ES itself (no Zink), and a failing probe keeps the software desktop on the same card.
-        env = self.run_session(self.SGX, probe='echo "GPU-PROBE PASS renderer=PowerVR SGX543MP2"')
-        self.assertEqual(self.probe_args.split(), ['/dev/dri/renderD128', '/dev/dri/card1'])
-        self.assertEqual(env['WLR_RENDERER'], 'gles2')
-        self.assertEqual(env['WLR_RENDER_DRM_DEVICE'], '/dev/dri/renderD128')
-        self.assertEqual(env['WLR_DRM_DEVICES'], '/dev/dri/card1')
-        # Qt Quick draws with OpenGL ES there: the SGX has no Vulkan.
-        self.assertEqual(env['QSG_RHI_BACKEND'], 'opengl')
-        for name in ('MESA_LOADER_DRIVER_OVERRIDE', 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER', 'GSK_RENDERER',
-                     'LIBGL_ALWAYS_SOFTWARE'):
-            self.assertNotIn(name, env)
-        self.assertEqual(self.run_session(self.SGX, probe='exit 1'),
-                         {**self.SOFTWARE, 'WLR_DRM_DEVICES': '/dev/dri/card1'})
-
     def test_gtk_draws_with_vulkan_on_the_gpu_desktop(self):
-        # A driver that offers LINEAR dma-bufs only would get GTK's GL renderer, which drew WebKit pages blank
-        # on the A7: the GPU desktop names GTK's Vulkan renderer, and the software desktop leaves GTK's choice.
+        # A driver that offers LINEAR dma-bufs only would get GTK's GL renderer, which drew WebKit pages blank:
+        # the GPU desktop names GTK's Vulkan renderer, and the software desktop leaves GTK's choice.
         self.assertEqual(self.run_session(self.GPU)['GSK_RENDERER'], 'vulkan')
         self.assertNotIn('GSK_RENDERER', self.run_session(self.GPU, probe='exit 1'))
 
@@ -288,7 +232,7 @@ class Session(unittest.TestCase):
     def test_firefox_offers_webgpu_and_gpu_webrender_on_a_gpu_desktop_with_a_vulkan_driver_only(self):
         # Firefox keeps WebGPU off on drivers it does not know. firefox.cfg turns it on where the
         # session draws on the GPU (WLR_RENDERER=gles2) and the image has the GPU's Vulkan manifest,
-        # the same manifests the session checks for; the SGX desktop (OpenGL ES only) has none.
+        # the same manifest the session checks for.
         config = (PROJECT / 'desktop/configuration/firefox.cfg').read_text()
         session = (PROJECT / 'desktop/configuration/login-session').read_text()
         self.assertEqual(self.run_session(self.GPU)['WLR_RENDERER'], 'gles2')
@@ -296,10 +240,11 @@ class Session(unittest.TestCase):
         block = config[config.index('hasVulkanDriver ='):config.index('Cu.reportError', config.index('hasVulkanDriver ='))]
         self.assertIn('getenv("WLR_RENDERER") == "gles2" && hasVulkanDriver', block)
         self.assertIn('"/usr/share/vulkan/icd.d/" + name', block)
-        for icd in ('powervr_mesa_icd.json', 'asahi_icd.json'):
+        for icd in ('powervr_mesa_icd.json',):
             self.assertIn(f'"{icd}"', block)
             self.assertIn(f'/usr/share/vulkan/icd.d/{icd}', session)
-        # Hardware WebRender and WebGL under the same condition: never forced on the SGX or software desktop.
+        self.assertNotIn('asahi_icd.json', block)
+        # Hardware WebRender and WebGL under the same condition: never forced on the software desktop.
         for pref in ('defaultPref("dom.webgpu.enabled", true);', 'defaultPref("gfx.webgpu.ignore-blocklist", true);',
                      'defaultPref("gfx.webrender.all", true);', 'defaultPref("webgl.force-enabled", true);'):
             self.assertIn(pref, block)

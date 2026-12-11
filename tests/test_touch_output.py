@@ -47,12 +47,12 @@ class TouchOutput(unittest.TestCase):
         xml = self.run_script({'card0-eDP-1': 'connected'}, [('A & "B" <touch>', '2')])
         self.assertIn('deviceName="A &amp; &quot;B&quot; &lt;touch&gt;" mapToOutput="eDP-1"', xml)
 
-    def test_a5_touch_follows_the_gpu_card_not_simpledrm(self):
-        # simpledrm (card0) and apple-sgx (card1) are two cards on one screen.
+    def test_touch_follows_the_opened_card_not_simpledrm(self):
+        # simpledrm (card0) and the panel's card (card1) are two cards on one screen.
         connectors = {'card0-Unknown-1': 'connected', 'card1-DSI-1': 'connected'}
-        drivers = {'card0': 'simple-framebuffer', 'card1': 'apple-sgx'}
-        touch = [('S5L8940X Capacitive TouchScreen', '2')]
-        # Labwc opens apple-sgx's card (login-session).
+        drivers = {'card0': 'simple-framebuffer', 'card1': 'apple-display'}
+        touch = [('iPad7,5 Touchscreen', '2')]
+        # Labwc opens the panel's card (login-session).
         xml = self.run_script(connectors, touch, drivers, {'WLR_DRM_DEVICES': '/dev/dri/card1'})
         self.assertIn('mapToOutput="DSI-1"', xml)
         # Without it, the card that isn't simpledrm's still wins.

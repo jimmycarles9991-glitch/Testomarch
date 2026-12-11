@@ -1081,7 +1081,7 @@ static int volume_key_steps(const struct buttons *b, int key_code, int value)
 }
 
 /* The side ring/silent switch reports KEY_MUTE, held down on silent: from
- * gpio-keys, or on A11 and newer iPhones from the Apple SMC's input device.
+ * gpio-keys, or from the Apple SMC's input device where the board reports it there.
  * omarchy-mute-switch follows it, so its KEY_MUTE is no Mute key press here.
  * The same test as omarchy-mute-switch's (mute-switch.c). */
 static bool mute_is_switch(const char *name, const char *phys)
@@ -3541,7 +3541,7 @@ static void daemon_feed(struct daemon *d, enum pevent ev, bool has_when, double 
 			begin_sleep_record(d);
 			release_inhibitor(d);
 			if (access(d->wakeup_count_path, F_OK) != 0 && errno == ENOENT) {
-				/* A kernel without suspend (the iPhone 5) has no
+				/* A kernel without suspend has no
 				 * wakeup_count either: arming it failed as "busy" and
 				 * the machine retried every settle period for good.
 				 * Unavailable keeps it dark and locked until a key, as

@@ -39,8 +39,6 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define J120_SPEAKERS "/sys/firmware/devicetree/base/sound-speaker-transport"
-
 static volatile sig_atomic_t g_running = 1;
 /* Self-pipe: a signal that lands just before poll() still wakes it. */
 static int g_wake[2] = { -1, -1 };
@@ -143,12 +141,6 @@ static const char *orient_transform(enum orient o)
 	case ORIENT_RIGHT_UP:  return "270";
 	default:               return NULL;
 	}
-}
-
-static bool is_valid_transform(const char *t)
-{
-	return t && (strcmp(t, "normal") == 0 || strcmp(t, "180") == 0 ||
-		     strcmp(t, "90") == 0 || strcmp(t, "270") == 0);
 }
 
 /* Match: orientation(?: changed)?:\s*([a-z-]+)(?=[,\s)]|$) */
@@ -630,7 +622,7 @@ static bool turning_is_turning(const struct turning_state *t)
 }
 
 /* --------------------------------------------------------------------------
- * Output selection, wlr-randr & speaker transform
+ * Output selection & wlr-randr
  * -------------------------------------------------------------------------- */
 
 static const char *internal_output(char *const *outputs, int count)
@@ -644,207 +636,11 @@ static const char *internal_output(char *const *outputs, int count)
 	return count == 1 ? outputs[0] : NULL;
 }
 
-static void publish_speaker_transform(const char *path, const char *transform)
-{
-	char staging[PATH_MAX];
-	snprintf(staging, sizeof(staging), "%s.new", path);
-	int fd = open(staging, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-	if (fd < 0) {
-		printf("speaker transform update failed: %s\n", strerror(errno));
-		fflush(stdout);
-		return;
-	}
-	char line[32];
-	int n = snprintf(line, sizeof(line), "%s\n", transform);
-	ssize_t written = write(fd, line, (size_t)n);
-	int close_rc = close(fd);
-	if (written != n || close_rc != 0 || rename(staging, path) != 0) {
-		printf("speaker transform update failed: %s\n", strerror(errno));
-		fflush(stdout);
-		unlink(staging);
-	}
-}
-
-/* Minimal JSON helpers for seed_speaker_transform (wlr-randr --json) */
-struct jcur {
-	const char *p;
-	const char *end;
-};
-
-static void j_ws(struct jcur *c)
-{
-	while (c->p < c->end && (*c->p == ' ' || *c->p == '\t' || *c->p == '\r' || *c->p == '\n'))
-		c->p++;
-}
-
-static bool j_str(struct jcur *c, char *out, size_t cap)
-{
-	j_ws(c);
-	if (c->p >= c->end || *c->p != '"')
-		return false;
-	c->p++;
-	size_t len = 0;
-	while (c->p < c->end && *c->p != '"') {
-		char ch = *c->p++;
-		if (ch == '\\') {
-			if (c->p >= c->end)
-				return false;
-			ch = *c->p++;
-			if (ch == 'u') {
-				if (c->end - c->p < 4)
-					return false;
-				c->p += 4;
-				ch = '?';
-			}
-		}
-		if (out && len + 1 < cap)
-			out[len++] = ch;
-	}
-	if (c->p >= c->end || *c->p != '"')
-		return false;
-	c->p++;
-	if (out && cap > 0)
-		out[len] = '\0';
-	return true;
-}
-
-static bool j_skip(struct jcur *c, int depth)
-{
-	if (depth > 32)
-		return false;
-	j_ws(c);
-	if (c->p >= c->end)
-		return false;
-	if (*c->p == '"')
-		return j_str(c, NULL, 0);
-	if (*c->p == '[') {
-		c->p++;
-		j_ws(c);
-		if (c->p < c->end && *c->p == ']') { c->p++; return true; }
-		for (;;) {
-			if (!j_skip(c, depth + 1)) return false;
-			j_ws(c);
-			if (c->p >= c->end) return false;
-			if (*c->p == ']') { c->p++; return true; }
-			if (*c->p != ',') return false;
-			c->p++;
-		}
-	}
-	if (*c->p == '{') {
-		c->p++;
-		j_ws(c);
-		if (c->p < c->end && *c->p == '}') { c->p++; return true; }
-		for (;;) {
-			if (!j_str(c, NULL, 0)) return false;
-			j_ws(c);
-			if (c->p >= c->end || *c->p != ':') return false;
-			c->p++;
-			if (!j_skip(c, depth + 1)) return false;
-			j_ws(c);
-			if (c->p >= c->end) return false;
-			if (*c->p == '}') { c->p++; return true; }
-			if (*c->p != ',') return false;
-			c->p++;
-		}
-	}
-	while (c->p < c->end && !isspace((unsigned char)*c->p) &&
-	       *c->p != ',' && *c->p != ']' && *c->p != '}')
-		c->p++;
-	return true;
-}
-
-static void seed_speaker_transform(const char *path)
-{
-	char *argv[] = { "wlr-randr", "--json", NULL };
-	char *buf = NULL;
-	size_t len = 0;
-	if (run_cmd_capture(argv, 3.0, &buf, &len) != 0 || !buf) {
-		printf("speaker transform query failed\n");
-		fflush(stdout);
-		free(buf);
-		return;
-	}
-
-	char names[16][64];
-	char transforms[16][32];
-	char *name_ptrs[16];
-	int count = 0;
-
-	struct jcur c = { buf, buf + len };
-	j_ws(&c);
-	if (c.p < c.end && *c.p == '[') {
-		c.p++;
-		j_ws(&c);
-		while (c.p < c.end && *c.p == '{' && count < 16) {
-			c.p++;
-			char name[64] = "";
-			char tf[32] = "";
-			bool enabled = false;
-			j_ws(&c);
-			if (c.p < c.end && *c.p == '}') {
-				c.p++;
-			} else {
-				for (;;) {
-					char key[32];
-					if (!j_str(&c, key, sizeof(key))) break;
-					j_ws(&c);
-					if (c.p >= c.end || *c.p != ':') break;
-					c.p++;
-					j_ws(&c);
-					if (strcmp(key, "name") == 0) {
-						j_str(&c, name, sizeof(name));
-					} else if (strcmp(key, "transform") == 0) {
-						j_str(&c, tf, sizeof(tf));
-					} else if (strcmp(key, "enabled") == 0) {
-						if (c.end - c.p >= 4 && memcmp(c.p, "true", 4) == 0) {
-							enabled = true;
-							c.p += 4;
-						} else {
-							j_skip(&c, 1);
-						}
-					} else {
-						if (!j_skip(&c, 1)) break;
-					}
-					j_ws(&c);
-					if (c.p >= c.end) break;
-					if (*c.p == '}') { c.p++; break; }
-					if (*c.p != ',') break;
-					c.p++;
-				}
-			}
-			if (enabled && name[0]) {
-				memcpy(names[count], name, sizeof(names[count]));
-				memcpy(transforms[count], tf, sizeof(transforms[count]));
-				name_ptrs[count] = names[count];
-				count++;
-			}
-			j_ws(&c);
-			if (c.p < c.end && *c.p == ',') {
-				c.p++;
-				j_ws(&c);
-			} else {
-				break;
-			}
-		}
-	}
-
-	const char *chosen = internal_output(name_ptrs, count);
-	if (chosen) {
-		for (int i = 0; i < count; i++) {
-			if (name_ptrs[i] == chosen && is_valid_transform(transforms[i])) {
-				publish_speaker_transform(path, transforms[i]);
-				break;
-			}
-		}
-	}
-	free(buf);
-}
-
 /* The panel's name, cached so a turn runs one wlr-randr; cleared when a request fails. */
 static char panel[64];
 
 /* Returns: 1 applied, 0 no eligible output, -1 error */
-static int apply_orientation(enum orient value, const char *speaker_transform)
+static int apply_orientation(enum orient value)
 {
 	const char *name = orient_name(value);
 	const char *tf = orient_transform(value);
@@ -901,8 +697,6 @@ static int apply_orientation(enum orient value, const char *speaker_transform)
 	}
 
 	TRACE("output request done ms=%.0f", (monotonic_now() - queried) * 1000.0);
-	if (speaker_transform)
-		publish_speaker_transform(speaker_transform, tf);
 	printf("rotation applied: %s %s -> %s\n", panel, name, tf);
 	fflush(stdout);
 	return 1;
@@ -1167,17 +961,6 @@ int main(int argc, char **argv)
 	const char *parent_env = getenv("LABWC_PID");
 	pid_t parent = parent_env ? (pid_t)strtol(parent_env, NULL, 10) : 0;
 
-	char speaker_path[PATH_MAX];
-	const char *speaker_transform = NULL;
-	const char *runtime = getenv("XDG_RUNTIME_DIR");
-	struct stat st;
-	if (runtime && *runtime && stat(J120_SPEAKERS, &st) == 0 && S_ISDIR(st.st_mode)) {
-		snprintf(speaker_path, sizeof(speaker_path),
-			 "%s/omarchy-j120-speaker-transform", runtime);
-		speaker_transform = speaker_path;
-		seed_speaker_transform(speaker_transform);
-	}
-
 	const char *accel_glob = getenv("ROTATE_ACCEL");
 	if (!accel_glob)
 		accel_glob = "/sys/bus/iio/devices/iio:device*";
@@ -1341,7 +1124,7 @@ int main(int argc, char **argv)
 		if (ready != ORIENT_NONE) {
 			TRACE("stable orientation=%s waited_ms=%.0f",
 			      orient_name(ready), (now - state.since) * 1000.0);
-			int rc = apply_orientation(ready, speaker_transform);
+			int rc = apply_orientation(ready);
 			if (rc == 1) {
 				orientation_committed(&state, ready, now);
 				if (motion)

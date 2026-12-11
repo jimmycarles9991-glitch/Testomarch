@@ -1,27 +1,16 @@
 """A stand-in for orchard's /usr/lib/orchard/screens.json in the tests.
 
-Orchard's platform layer writes the real file (producers/platform_layer.py)
-from Apple's data. These entries carry the same numbers for a few boards: the
-iPhone XS Max, XS and XR, an 11-inch and a 12.9-inch iPad Pro with rounded
-corners, and the iPhone X, whose device tree gives no corner radius. The
-outline orchard also carries is left out: nothing here reads it.
+This fork serves one board, the iPad 6 (Wi-Fi, j71b), and orchard describes
+no shape for it: square corners, no notch, so the real file carries no
+j71b entry and the relevant lists here are empty. Tests that exercise the
+generic parsers use synthetic entries of their own, labelled as such.
 """
 import json
 
-XS_MAX = {'compatible': 'apple,d331p', 'scale': 3, 'corner_radius': 39, 'width': 1242, 'height': 2688,
-          'notch': {'left': 283, 'right': 959, 'bottom': 90}}
-XS = {'compatible': 'apple,d321', 'scale': 3, 'corner_radius': 39, 'width': 1125, 'height': 2436,
-      'notch': {'left': 226, 'right': 911, 'bottom': 90}}
-XR = {'compatible': 'apple,n841', 'scale': 2, 'corner_radius': 41.5, 'width': 828, 'height': 1792,
-      'notch': {'left': 167, 'right': 661, 'bottom': 66}}
-IPAD_PRO_11 = {'compatible': 'apple,j317', 'scale': 2, 'corner_radius': 18, 'width': 1668, 'height': 2388}
-IPAD_PRO_12 = {'compatible': 'apple,j320', 'scale': 2, 'corner_radius': 18, 'width': 2048, 'height': 2732}
-IPHONE_X = {'compatible': 'apple,d22', 'scale': 3, 'width': 1125, 'height': 2436,
-            'notch': {'left': 226, 'right': 911, 'bottom': 90}}
-
-ENTRIES = (XS_MAX, XS, XR, IPAD_PRO_11, IPAD_PRO_12, IPHONE_X)
-# The boards' own compatibles, most specific first, as the device tree lists them.
-BOARDS = {entry['compatible']: [entry['compatible'], 'apple,soc', 'apple,arm-platform'] for entry in ENTRIES}
+# No entry for apple,j71b in orchard's screen data.
+ENTRIES = ()
+# The board's own compatibles, most specific first, as the device tree lists them.
+BOARDS = {'apple,j71b': ['apple,j71b', 'apple,t8010', 'apple,arm-platform']}
 
 
 def text(entries=ENTRIES):
@@ -32,3 +21,12 @@ def text(entries=ENTRIES):
 def write(path, entries=ENTRIES):
     path.write_text(text(entries))
     return path
+
+
+def synthetic_j71b_panel():
+    """A made-up entry with this panel's size, distinct from orchard's data
+    (which has none for j71b): a rounded corner and a notch, so the generic
+    screen parsers have something to read."""
+    return {'compatible': 'apple,j71b', 'scale': 2, 'corner_radius': 18,
+            'width': 1536, 'height': 2048,
+            'notch': {'left': 600, 'right': 936, 'bottom': 90}}

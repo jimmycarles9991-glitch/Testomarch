@@ -23,14 +23,14 @@ static void expect(double physical, double scale, uint32_t below, uint32_t side)
 
 int main(void)
 {
-    /* iPhone XS Max, 1242x2688, corner 117 physical px. */
+    /* Synthetic panels: a 117 physical px corner. */
     expect(117, 3.0, 12, 10);
     expect(117, 2.5, 14, 13);
-    /* iPhone XR, 828x1792, corner 83. */
+    /* A smaller 83 physical px corner. */
     expect(83, 2.0, 13, 11);
     expect(83, 2.5, 10, 9);
     expect(83, 3.0, 9, 7);
-    /* iPad Pro, corner 36 at scale 2 (an 18 px radius, a key rounded 7). */
+    /* A 36 physical px corner (an 18 px radius, a key rounded 7). */
     expect(36, 2.0, 6, 4);
 
     /* No corner, or no scale: no strip, no narrowing. */
@@ -69,7 +69,7 @@ int main(void)
     assert(orchard_notch_edge(7) == ORCHARD_EDGE_RIGHT);   /* flipped-270 */
     assert(orchard_notch_edge(-1) == ORCHARD_EDGE_NONE && orchard_notch_edge(8) == ORCHARD_EDGE_NONE);
 
-    /* The notch's depth (90 physical px on 1242x2688, 67 on 828x1792) at each scale. */
+    /* The notch's depth at each scale. */
     assert(orchard_notch_inset(90, 3.0) == 30);
     assert(orchard_notch_inset(90, 2.5) == 36);
     assert(orchard_notch_inset(67, 2.0) == 34);

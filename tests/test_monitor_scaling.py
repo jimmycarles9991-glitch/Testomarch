@@ -170,14 +170,13 @@ class ScaleOutput(unittest.TestCase):
         self.assertEqual(self.run_script(), ['--output Unknown-1 --scale 2'])
         self.assertEqual(self.run_script(settings='\t\t1.6\t\tDP-1\n'), ['--output Unknown-1 --scale 2'])
 
-    def test_every_apple_panel_starts_at_its_ios_scale(self):
-        # The iPod touch 6 (640x1136) was missing and stayed at 1.
-        for mode, scale in (('640x1136', '2'), ('1136x640', '2'), ('640x960', '2'), ('2224x1668', '2'),
-                            ('2048x2732', '2'), ('768x1024', '1'), ('1080x1920', '2.5'), ('1125x2436', '3')):
-            self.assertEqual(self.run_script(mode=mode), [f'--output Unknown-1 --scale {scale}'], mode)
+    def test_the_ipad_6_panel_starts_at_its_ios_scale(self):
+        # The panel this fork serves (j71b, 1536x2048), in either orientation.
+        for mode in ('1536x2048', '2048x1536'):
+            self.assertEqual(self.run_script(mode=mode), ['--output Unknown-1 --scale 2'], mode)
 
     def test_the_saved_scale_for_the_panel_wins(self):
-        self.assertEqual(self.run_script(mode='2160x1620', settings='\t\t1.66667\t\tUnknown-1\n'),
+        self.assertEqual(self.run_script(mode='2048x1536', settings='\t\t1.66667\t\tUnknown-1\n'),
                          ['--output Unknown-1 --scale 1.66667'])
 
     def test_an_unusable_saved_scale_falls_back_to_two(self):

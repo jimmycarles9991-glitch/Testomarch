@@ -742,7 +742,7 @@ static void listen_loop(void)
 }
 
 /* --------------------------------------------------------------------------
- * Minimal JSON parser for `wlr-randr --json` phone detection
+ * Minimal JSON parser for `wlr-randr --json` and orchard's screens.json
  * -------------------------------------------------------------------------- */
 
 struct json_cursor {
@@ -932,175 +932,6 @@ static bool json_parse_bool(struct json_cursor *c, bool *out)
 		return true;
 	}
 	return false;
-}
-
-static bool parse_modes_array(struct json_cursor *c, bool *found_current,
-			      double *cur_w, double *cur_h)
-{
-	json_skip_ws(c);
-	if (c->p >= c->end || *c->p != '[')
-		return false;
-	c->p++;
-	json_skip_ws(c);
-	if (c->p < c->end && *c->p == ']') {
-		c->p++;
-		return true;
-	}
-	for (;;) {
-		json_skip_ws(c);
-		if (c->p >= c->end || *c->p != '{')
-			return false;
-		c->p++;
-		bool is_current = false;
-		bool has_w = false, has_h = false;
-		double w = 0.0, h = 0.0;
-
-		json_skip_ws(c);
-		if (c->p < c->end && *c->p == '}') {
-			c->p++;
-		} else {
-			for (;;) {
-				char key[32];
-				if (!json_parse_string(c, key, sizeof(key)))
-					return false;
-				json_skip_ws(c);
-				if (c->p >= c->end || *c->p != ':')
-					return false;
-				c->p++;
-				json_skip_ws(c);
-				if (strcmp(key, "current") == 0) {
-					if (!json_parse_bool(c, &is_current)) {
-						if (!json_skip_value(c, 2))
-							return false;
-					}
-				} else if (strcmp(key, "width") == 0) {
-					if (json_parse_number(c, &w))
-						has_w = true;
-					else if (!json_skip_value(c, 2))
-						return false;
-				} else if (strcmp(key, "height") == 0) {
-					if (json_parse_number(c, &h))
-						has_h = true;
-					else if (!json_skip_value(c, 2))
-						return false;
-				} else {
-					if (!json_skip_value(c, 2))
-						return false;
-				}
-				json_skip_ws(c);
-				if (c->p >= c->end)
-					return false;
-				if (*c->p == '}') {
-					c->p++;
-					break;
-				}
-				if (*c->p != ',')
-					return false;
-				c->p++;
-			}
-		}
-
-		if (is_current && has_w && has_h && !*found_current) {
-			*found_current = true;
-			*cur_w = w;
-			*cur_h = h;
-		}
-
-		json_skip_ws(c);
-		if (c->p >= c->end)
-			return false;
-		if (*c->p == ']') {
-			c->p++;
-			return true;
-		}
-		if (*c->p != ',')
-			return false;
-		c->p++;
-	}
-}
-
-static bool is_phone_json(const char *data, size_t len)
-{
-	struct json_cursor c = { data, data + len };
-	json_skip_ws(&c);
-	if (c.p >= c.end || *c.p != '[')
-		return false;
-	c.p++;
-	json_skip_ws(&c);
-	if (c.p < c.end && *c.p == ']')
-		return false;
-
-	for (;;) {
-		json_skip_ws(&c);
-		if (c.p >= c.end || *c.p != '{')
-			return false;
-		c.p++;
-
-		bool enabled = false;
-		bool has_scale = false;
-		double scale = 1.0;
-		bool found_current = false;
-		double cur_w = 0.0, cur_h = 0.0;
-
-		json_skip_ws(&c);
-		if (c.p < c.end && *c.p == '}') {
-			c.p++;
-		} else {
-			for (;;) {
-				char key[32];
-				if (!json_parse_string(&c, key, sizeof(key)))
-					return false;
-				json_skip_ws(&c);
-				if (c.p >= c.end || *c.p != ':')
-					return false;
-				c.p++;
-				json_skip_ws(&c);
-				if (strcmp(key, "enabled") == 0) {
-					if (!json_parse_bool(&c, &enabled)) {
-						if (!json_skip_value(&c, 1))
-							return false;
-					}
-				} else if (strcmp(key, "scale") == 0) {
-					if (json_parse_number(&c, &scale))
-						has_scale = true;
-					else if (!json_skip_value(&c, 1))
-						return false;
-				} else if (strcmp(key, "modes") == 0) {
-					if (!parse_modes_array(&c, &found_current,
-							       &cur_w, &cur_h))
-						return false;
-				} else {
-					if (!json_skip_value(&c, 1))
-						return false;
-				}
-				json_skip_ws(&c);
-				if (c.p >= c.end)
-					return false;
-				if (*c.p == '}') {
-					c.p++;
-					break;
-				}
-				if (*c.p != ',')
-					return false;
-				c.p++;
-			}
-		}
-
-		double effective_scale = (has_scale && scale != 0.0) ? scale : 1.0;
-		if (enabled && found_current && effective_scale > 0.0) {
-			double short_side = cur_w < cur_h ? cur_w : cur_h;
-			return (short_side / effective_scale) < 480.0;
-		}
-
-		json_skip_ws(&c);
-		if (c.p >= c.end)
-			return false;
-		if (*c.p == ']')
-			return false;
-		if (*c.p != ',')
-			return false;
-		c.p++;
-	}
 }
 
 /* wlr-randr --json, or NULL: the caller frees it. */
@@ -1389,7 +1220,7 @@ static const struct jval *board_screen(const struct jval *table, const char *com
 
 /* The corner radius, notch depth (the bottom of orchard's `notch`) and sides,
  * all physical pixels, of the panel the keyboard opens on: the first enabled
- * output, as phone() uses. 0 when the board has no rounded corners or notch
+ * output. 0 when the board has no rounded corners or notch
  * in orchard's screen data, or that output is not its panel. Where the notch
  * is now (it moves when the output is turned) is not decided here: wvkbd
  * follows the output's transform itself, so a rotation needs no restart. */
@@ -1587,14 +1418,8 @@ static void run_keyboard(void)
 	args[argc++] = "--text-sp";
 	args[argc++] = colors.bright_foreground;
 
-	/* Upright on a phone: ten keys across under a short row of terminal keys,
-	 * and 123 and #+= for the rest (desktop/keyboard/friendly-layout.py). */
 	size_t randr_len = 0;
 	char *randr = read_randr(&randr_len);
-	if (randr && is_phone_json(randr, randr_len)) {
-		args[argc++] = "-l";
-		args[argc++] = "phone,phonenum,phonesym";
-	}
 
 	/* A panel with rounded corners: the keyboard keeps its last row clear of
 	 * them (desktop/keyboard/orchard-corner.h). It works out the strip from
@@ -1649,7 +1474,7 @@ static void run_keyboard(void)
 }
 
 /* --------------------------------------------------------------------------
- * Test harnesses (--test-policy, --test-phone)
+ * Test harnesses (--test-policy, --test-corner)
  * -------------------------------------------------------------------------- */
 
 struct test_ctx {
@@ -1717,32 +1542,6 @@ static int run_test_policy(void)
 	return 0;
 }
 
-static int run_test_phone(void)
-{
-	size_t cap = 16384, len = 0;
-	char *buf = malloc(cap);
-	if (!buf)
-		return 1;
-	for (;;) {
-		if (len + 4096 > cap) {
-			cap *= 2;
-			char *nb = realloc(buf, cap);
-			if (!nb) {
-				free(buf);
-				return 1;
-			}
-			buf = nb;
-		}
-		size_t n = fread(buf + len, 1, cap - len, stdin);
-		len += n;
-		if (n == 0)
-			break;
-	}
-	bool result = is_phone_json(buf, len);
-	free(buf);
-	return result ? 0 : 1;
-}
-
 /* --test-corner SCREENS [COMPATIBLE...]: wlr-randr --json on standard input;
  * prints "radius long-side short-side notch" (physical pixels) or "none". */
 static int run_test_corner(int argc, char **argv)
@@ -1805,8 +1604,6 @@ int main(int argc, char **argv)
 	const char *mode = argc > 1 ? argv[1] : "run";
 	if (strcmp(mode, "--test-policy") == 0)
 		return run_test_policy();
-	if (strcmp(mode, "--test-phone") == 0)
-		return run_test_phone();
 	if (strcmp(mode, "--test-corner") == 0)
 		return run_test_corner(argc, argv);
 

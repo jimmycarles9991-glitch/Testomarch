@@ -19,7 +19,7 @@ def probe(command):
 def hardware(hypr):
     machine = os.uname().machine
     model = Path("/proc/device-tree/model")
-    mobile_apple = os.access(model, os.R_OK) and model.read_bytes().startswith((b"iPad", b"iPhone", b"Apple iPad", b"Apple iPhone"))
+    mobile_apple = os.access(model, os.R_OK) and model.read_bytes().startswith((b"iPad", b"Apple iPad"))
     backlights = [p for p in Path("/sys/class/backlight").glob("*") if (p / "max_brightness").is_file()]
     return {
         "omarchy-hw-x86": machine == "x86_64",

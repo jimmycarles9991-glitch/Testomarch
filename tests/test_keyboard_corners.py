@@ -65,109 +65,106 @@ class CornerInsets(unittest.TestCase):
 
 
 class PanelMatch(unittest.TestCase):
-    # The board's own compatibles, as the device tree lists them.
-    XS_MAX = fake_screens.BOARDS['apple,d331p']
+    # The board this fork serves, as its device tree lists it.
+    J71B = fake_screens.BOARDS['apple,j71b']
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.screens = fake_screens.write(Path(work.name) / 'screens.json')
 
-    def corner(self, outputs, compatible=XS_MAX, screens=None):
+    def synthetic(self):
+        """A screens file with the synthetic j71b-shaped entry (see fake_screens)."""
+        fake_screens.write(self.screens, [fake_screens.synthetic_j71b_panel()])
+        return self.screens
+
+    def corner(self, outputs, compatible=J71B, screens=None):
         result = subprocess.run([str(tools() / 'omarchy-keyboard'), '--test-corner', str(screens or self.screens),
                                  *compatible], input=json.dumps(outputs), capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout.strip()
 
-    def test_a_rounded_phone_panel_reports_its_physical_corner_and_long_side(self):
-        self.assertEqual(self.corner([output('Unknown-1', 1242, 2688, 3.0)]), '117 2688 1242 90')
-        self.assertEqual(self.corner([output('Unknown-1', 828, 1792, 2.0)], fake_screens.BOARDS['apple,n841']),
-                         '83 1792 828 66')
-        self.assertEqual(self.corner([output('Unknown-1', 1125, 2436, 3.0)], fake_screens.BOARDS['apple,d321']),
-                         '117 2436 1125 90')
+    def test_orchards_data_gives_the_ipad_6_no_corner(self):
+        # Orchard describes no shape for j71b: square corners, no notch, in
+        # either orientation.
+        self.assertEqual(self.corner([output('Unknown-1', 1536, 2048, 2.0)]), 'none')
+        self.assertEqual(self.corner([output('Unknown-1', 2048, 1536, 2.0)]), 'none')
 
-    def test_the_notch_depth_follows_the_panel_whatever_the_transform(self):
-        # The controller reports the panel's data, the same at every transform; where the
-        # notch went is decided in wvkbd from the output's transform (test-corner.c).
+    def test_a_synthetic_entry_for_this_panel_reports_its_corner_and_notch(self):
+        screens = self.synthetic()
+        self.assertEqual(self.corner([output('Unknown-1', 1536, 2048, 2.0)], screens=screens),
+                         '36 2048 1536 90')
+        # The same at every transform: where the notch went is decided in
+        # wvkbd from the output's transform (test-corner.c).
         for transform in ('normal', '90', '180', '270', 'flipped', 'flipped-90', 'flipped-180', 'flipped-270'):
             with self.subTest(transform=transform):
-                self.assertEqual(self.corner([output('Unknown-1', 1242, 2688, 3.0, transform=transform)]),
-                                 '117 2688 1242 90')
-        self.assertEqual(self.corner([output('Unknown-1', 1668, 2388, 2.0)], fake_screens.BOARDS['apple,j317']),
-                         '36 2388 1668 0')  # iPad: no notch
+                self.assertEqual(self.corner([output('Unknown-1', 1536, 2048, 2.0, transform=transform)],
+                                             screens=screens), '36 2048 1536 90')
+        self.assertEqual(self.corner([output('Unknown-1', 2048, 1536, 2.0)], screens=screens),
+                         '36 2048 1536 90')
 
-    def test_the_corners_stay_at_the_bottom_when_rotated(self):
-        # Labwc reports the panel's own mode whichever way up it is turned.
-        for transform in ('90', '180', '270'):
-            with self.subTest(transform=transform):
-                self.assertEqual(self.corner([output('Unknown-1', 1242, 2688, 3.0, transform=transform)]),
-                                 '117 2688 1242 90')
-        self.assertEqual(self.corner([output('Unknown-1', 2688, 1242, 3.0)]), '117 2688 1242 90')
-
-    def test_a_mode_a_few_pixels_off_still_matches(self):
-        self.assertEqual(self.corner([output('Unknown-1', 1244, 2686)]), '117 2686 1244 90')
-        self.assertEqual(self.corner([output('Unknown-1', 1250, 2688)]), 'none')
+    def test_a_mode_a_few_pixels_off_still_matches_the_synthetic_entry(self):
+        screens = self.synthetic()
+        self.assertEqual(self.corner([output('Unknown-1', 1538, 2046)], screens=screens), '36 2046 1538 90')
+        self.assertEqual(self.corner([output('Unknown-1', 1544, 2048)], screens=screens), 'none')
 
     def test_the_panel_is_known_by_its_mode_whatever_its_connector(self):
-        self.assertEqual(self.corner([output('DSI-1', 1242, 2688)]), '117 2688 1242 90')
+        self.assertEqual(self.corner([output('DSI-1', 1536, 2048)], screens=self.synthetic()),
+                         '36 2048 1536 90')
 
     def test_no_corner_without_the_boards_panel(self):
-        self.assertEqual(self.corner([output('Unknown-1', 1920, 1080)]), 'none')      # not the board's panel
-        self.assertEqual(self.corner([output('Unknown-1', 828, 1792)]), 'none')       # another board's panel
-        self.assertEqual(self.corner([output('Unknown-1', 1242, 2688, enabled=False)]), 'none')
-        self.assertEqual(self.corner([]), 'none')
+        screens = self.synthetic()
+        self.assertEqual(self.corner([output('Unknown-1', 1920, 1080)], screens=screens), 'none')
+        self.assertEqual(self.corner([output('Unknown-1', 1536, 2048, enabled=False)], screens=screens), 'none')
+        self.assertEqual(self.corner([], screens=screens), 'none')
 
     def test_the_first_enabled_output_decides(self):
-        phone = output('Unknown-1', 1242, 2688)
         monitor = output('HDMI-A-1', 3840, 2160)
-        self.assertEqual(self.corner([output('eDP-1', 1, 1, enabled=False), phone, monitor]), '117 2688 1242 90')
-        self.assertEqual(self.corner([monitor, phone]), 'none')
+        panel = output('Unknown-1', 1536, 2048)
+        screens = self.synthetic()
+        self.assertEqual(self.corner([output('eDP-1', 1, 1, enabled=False), panel, monitor], screens=screens),
+                         '36 2048 1536 90')
+        self.assertEqual(self.corner([monitor, panel], screens=screens), 'none')
 
     def test_the_board_picks_its_entry_most_specific_first(self):
-        ipad = [output('Unknown-1', 2048, 2732, 2.0)]
-        # The rounded 12.9-inch iPad Pro has an entry; the square ones of the same mode have none.
-        self.assertEqual(self.corner(ipad, ['apple,j320', 'apple,t8027']), '36 2732 2048 0')
-        self.assertEqual(self.corner(ipad, ['apple,j120', 'apple,t8011']), 'none')
-        self.assertEqual(self.corner(ipad, ['apple,j320', 'apple,d331p']), '36 2732 2048 0')
-        self.assertEqual(self.corner(ipad, []), 'none')
-
-    def test_a_board_without_a_corner_radius_has_only_its_notch(self):
-        # Apple's device tree gives the iPhone X no radius.
-        self.assertEqual(self.corner([output('Unknown-1', 1125, 2436, 3.0)], fake_screens.BOARDS['apple,d22']),
-                         '0 2436 1125 90')
+        panel = [output('Unknown-1', 1536, 2048, 2.0)]
+        screens = self.synthetic()
+        self.assertEqual(self.corner(panel, ['apple,j71b', 'apple,t8010'], screens), '36 2048 1536 90')
+        self.assertEqual(self.corner(panel, ['apple,t8010'], screens), 'none')
+        self.assertEqual(self.corner(panel, [], screens), 'none')
 
     def test_other_schemas_and_broken_files_give_no_corner(self):
-        for text in ('', 'not JSON', json.dumps({'schema': 2, 'screens': [fake_screens.XS_MAX]}),
+        for text in ('', 'not JSON', json.dumps({'schema': 2, 'screens': [fake_screens.synthetic_j71b_panel()]}),
                      json.dumps({'schema': 1, 'screens': {}})):
             with self.subTest(text=text):
                 self.screens.write_text(text)
                 result = subprocess.run([str(tools() / 'omarchy-keyboard'), '--test-corner', str(self.screens),
-                                         *self.XS_MAX], input=json.dumps([output('Unknown-1', 1242, 2688)]),
+                                         *self.J71B], input=json.dumps([output('Unknown-1', 1536, 2048)]),
                                         capture_output=True, text=True, timeout=10)
                 self.assertIn(result.returncode, (0, 1))
-                self.assertNotIn('117', result.stdout)
+                self.assertNotIn('36 2048', result.stdout)
 
     def test_orchards_outlines_do_not_overflow_the_reader(self):
         # The real file carries each board's outline: some tens of KiB per platform.
-        entries = [{**entry, 'outline': 'M0 0 ' + 'L1 1 ' * 4000} for entry in fake_screens.ENTRIES]
+        entries = [{**fake_screens.synthetic_j71b_panel(), 'outline': 'M0 0 ' + 'L1 1 ' * 4000}]
         fake_screens.write(self.screens, entries)
-        self.assertEqual(self.corner([output('Unknown-1', 1242, 2688, 3.0)]), '117 2688 1242 90')
+        self.assertEqual(self.corner([output('Unknown-1', 1536, 2048, 2.0)]), '36 2048 1536 90')
 
     def test_malformed_input_is_no_corner_not_a_crash(self):
         for text in ('', '[', '{"x":', '[{"name":"Unknown-1","modes":[{]}]'):
             with self.subTest(text=text):
                 result = subprocess.run([str(tools() / 'omarchy-keyboard'), '--test-corner', str(self.screens),
-                                         *self.XS_MAX], input=text, capture_output=True, text=True, timeout=10)
+                                         *self.J71B], input=text, capture_output=True, text=True, timeout=10)
                 self.assertIn(result.returncode, (0, 1))
-                self.assertNotIn('117', result.stdout)
+                self.assertNotIn('36 2048', result.stdout)
 
     def test_the_screen_data_is_orchards(self):
         # One source: orchard's file, and no panel repeated in the controller.
         source = CONTROLLER.read_text(encoding='utf-8')
         self.assertIn('/usr/lib/orchard/screens.json', source)
         self.assertNotIn('display-cutouts.json', source)
-        for entry in fake_screens.ENTRIES:
-            self.assertNotIn(str(entry['height']), source)
+        self.assertNotIn('apple,j71b', source)
+        self.assertNotIn('1536x2048', source)
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Scale the single built-in panel of an iPad, iPhone or iPod touch, accepting
-# both current/preferred flag lists.
+# Scale the iPad 6's single built-in panel, accepting both
+# current/preferred flag lists.
 # Never change its timing or force the VM's Virtual-1 mode.
 # The scale is the one omarchy-hyprland-monitor-persist saved for this output
 # (upstream Omarchy's monitors/settings file, scale in the third field, the

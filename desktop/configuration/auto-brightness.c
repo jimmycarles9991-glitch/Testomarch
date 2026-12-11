@@ -1,8 +1,8 @@
 /* Ambient-light auto-brightness for omarchy-a.
  *
  * Uses the ALS curve, smoothing, hysteresis, ramp and manual pause policy tested
- * on the iPad 5. Reads generic IIO lux or iio-sensor-proxy; no board calibration
- * is embedded. Off by default. omarchy-auto-brightness on|off|toggle|enabled|status
+ * on this device. Reads generic IIO lux or iio-sensor-proxy; no board
+ * calibration is embedded. Off by default. omarchy-auto-brightness on|off|toggle|enabled|status
  * controls it; --list and --probe [seconds] diagnose without backlight writes.
  * A board profile (a .conf file in /usr/share/omarchy/auto-brightness, chosen
  * by the device tree's compatible) gives a panel its own defaults; the user's
@@ -55,8 +55,8 @@ static const char *USAGE_DOC =
 	"Ambient-light auto-brightness for omarchy-a.\n"
 	"\n"
 	"Uses the ALS curve, smoothing, hysteresis, ramp and manual pause policy tested\n"
-	"on the iPad 5. Reads generic IIO lux or iio-sensor-proxy; no board calibration\n"
-	"is embedded. Off by default. omarchy-auto-brightness on|off|toggle|enabled|status\n"
+	"on this device. Reads generic IIO lux or iio-sensor-proxy; no board\n"
+	"calibration is embedded. Off by default. omarchy-auto-brightness on|off|toggle|enabled|status\n"
 	"controls it; --list and --probe [seconds] diagnose without backlight writes.\n"
 	"Configuration: a board profile from /usr/share/omarchy/auto-brightness, chosen\n"
 	"by the device tree's compatible, then ~/.config/omarchy/als-brightness.conf.\n"

@@ -164,7 +164,7 @@ static void scan_input_devices(const char *input_root,
             has_key_bit(caps, KEY_MUTE)) {
             if (!read_text(p_phys, phys, sizeof(phys)))
                 phys[0] = '\0';
-            /* A11+ iPhones report the side switch via the SMC, using the
+            /* Some boards report the side switch via the SMC, using the
              * same held KEY_MUTE convention as gpio-keys. */
             bool is_sw = (strcmp(name, "gpio-keys") == 0) ||
                          (strncmp(phys, "gpio-keys/", 10) == 0) ||

@@ -5,9 +5,9 @@
 # entries take precedence over the default one in ~/.config/labwc/rc.xml.
 # The panel's DRM connector name (card0-NAME) is its wlroots output name.
 #
-# One screen can be two cards: on the A5 boards simpledrm keeps iBoot's
-# scanout for the boot console and apple-sgx drives the same screen, and
-# Labwc opens apple-sgx's card only (WLR_DRM_DEVICES, login-session). Touch
+# One screen can be two cards: simpledrm keeps iBoot's scanout for the
+# boot console while the panel's own card drives the same screen, and
+# Labwc opens the panel card only (WLR_DRM_DEVICES, login-session). Touch
 # goes to a connector of the card Labwc opens, else to one that isn't
 # simpledrm's, else to any; mapped to simpledrm's output, taps land in the
 # wrong place.
