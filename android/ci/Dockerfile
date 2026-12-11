@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y \
     libxml2 libxml2-utils lzop pngcrush rsync squashfs-tools xsltproc zip \
     zlib1g-dev python3 device-tree-compiler xz-utils pkg-config libelf-dev \
     gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu \
+    gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
     binutils-aarch64-linux-gnu sudo \
     && rm -rf /var/lib/apt/lists/*
 RUN groupmod -g ${GID} ubuntu || true; \
