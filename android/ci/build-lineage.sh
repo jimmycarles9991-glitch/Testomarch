@@ -317,7 +317,7 @@ else
   export PATH="$HOME/.cargo/bin:$PATH"
   rustup target add aarch64-unknown-none-softfloat
 fi
-if [[ ! -d "$PROJECT/lineage/m1n1-work" ]]; then
+if [[ ! -d m1n1-work ]]; then
   git clone --depth 1 --recursive --branch idevice \
     https://github.com/Pauli1Go/m1n1 m1n1-work
 fi
