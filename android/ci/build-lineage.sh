@@ -68,6 +68,12 @@ echo "manifest clone-depth attrs: $(grep -rho 'clone-depth="1"' .repo/manifests/
 # fills the disk loses the runner logs entirely, so stop cleanly (with a
 # du breakdown) while there is still space to write them.
 command -v git-lfs >/dev/null && git lfs install || true
+# A killed repopick/cherry-pick can leave a project mid-rebase, which makes
+# the next sync fail its checkout ("rebase still in progress"). Abort any
+# stale rebase up front; repopick re-applies its change later in the run.
+if [[ -d .repo ]]; then
+  repo forall -c 'git rebase --abort >/dev/null 2>&1 || true; git checkout -f HEAD >/dev/null 2>&1 || true' 2>/dev/null || true
+fi
 log "repo sync (chunked, guarded)"
 python3 - <<'PY' > /tmp/projects.txt
 import pathlib, sys, xml.etree.ElementTree as ET
