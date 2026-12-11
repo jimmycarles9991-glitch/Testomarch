@@ -69,15 +69,25 @@ echo "manifest clone-depth attrs: $(grep -rho 'clone-depth="1"' .repo/manifests/
 log "repo sync (chunked, guarded)"
 python3 - <<'PY' > /tmp/projects.txt
 import pathlib, xml.etree.ElementTree as ET
-paths = set()
-for f in pathlib.Path(".repo/manifests").rglob("*.xml"):
+# Only projects in the merged manifest (follow <include> from default.xml);
+# parsing every XML under .repo/manifests picks up unincluded snippets
+# whose projects repo sync then rejects as not found.
+root = pathlib.Path(".repo/manifests")
+seen, stack, paths = set(), [root / "default.xml"], set()
+while stack:
+    f = stack.pop()
+    if f in seen or not f.exists():
+        continue
+    seen.add(f)
     try:
         tree = ET.parse(f)
     except Exception:
         continue
-    for p in tree.iter("project"):
-        if p.get("path"):
-            paths.add(p.get("path"))
+    for el in tree.iter():
+        if el.tag == "include" and el.get("name"):
+            stack.append(f.parent / el.get("name"))
+        elif el.tag == "project" and el.get("path"):
+            paths.add(el.get("path"))
 print("\n".join(sorted(paths)))
 PY
 rm -f /tmp/chunk-*
