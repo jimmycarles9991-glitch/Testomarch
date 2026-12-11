@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Rasterize the approved SVG into a monochrome C mask for the m1n1 splash.
 
-Requires rsvg-convert and ImageMagick (magick). Uses the SVG alpha channel;
+Requires rsvg-convert and ImageMagick (`magick`, or the legacy `convert`
+Ubuntu's imagemagick package ships). Uses the SVG alpha channel;
 foreground color is supplied by the framebuffer renderer, not baked into bits.
 """
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 
 SIZE = 600
@@ -23,7 +25,10 @@ def main():
     png = subprocess.run(['rsvg-convert', '-w', str(global_size), '-h', str(global_size),
                           str(HERE / 'artwork/omarchy-logo.svg')],
                          check=True, capture_output=True).stdout
-    alpha = subprocess.run(['magick', 'png:-', '-alpha', 'extract', '-depth', '8',
+    magick = shutil.which('magick') or shutil.which('convert')
+    if not magick:
+        parser.error('ImageMagick (magick or convert) not found')
+    alpha = subprocess.run([magick, 'png:-', '-alpha', 'extract', '-depth', '8',
                             'gray:-'], input=png, check=True, capture_output=True).stdout
     if len(alpha) != global_size * global_size:
         raise ValueError('Unexpected raster dimensions')
