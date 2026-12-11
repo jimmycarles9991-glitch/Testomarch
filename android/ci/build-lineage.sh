@@ -170,6 +170,16 @@ if [[ ${avail_gb:-0} -lt 25 ]]; then
 fi
 echo "free before build: ${avail_gb}G"
 
+# BoardConfig refuses to parse without linux-apfs-rw present, and
+# breakfast's lunch parses it: clone + adapt it before breakfast, not after.
+if [[ ! -d kernel/apple/HoolockLinux-modules/linux-apfs-rw ]]; then
+  mkdir -p kernel/apple/HoolockLinux-modules
+  git clone --depth 1 https://github.com/linux-apfs/linux-apfs-rw \
+    kernel/apple/HoolockLinux-modules/linux-apfs-rw
+  sed -i 's|KERNEL_DIR|KERNEL_SRC|g;s|make |$(MAKE) |g;s|install:|modules_install:|g' \
+    kernel/apple/HoolockLinux-modules/linux-apfs-rw/Makefile
+fi
+
 log "selecting snowcastle (clones device tree + deps)"
 set +u
 # shellcheck disable=SC1091
