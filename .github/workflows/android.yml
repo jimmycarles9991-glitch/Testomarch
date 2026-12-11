@@ -1,0 +1,69 @@
+name: Android (Lineage snowcastle, iPad 6 j71b)
+
+# Manual-only: a full LineageOS sync + snowcastle build takes hours and
+# most of the runner disk. Trigger from the Actions tab (or gh workflow run).
+
+on:
+  workflow_dispatch:
+    inputs:
+      partition_scheme:
+        description: snowcastle partition scheme
+        required: true
+        type: choice
+        options: [normal, apfs]
+        default: normal
+      lineage_branch:
+        description: LineageOS branch
+        required: true
+        type: string
+        default: lineage-24.0
+
+concurrency:
+  group: android-${{ inputs.partition_scheme }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      SNOWCASTLE_PARTITION_SCHEME: ${{ inputs.partition_scheme }}
+      LINEAGE_BRANCH: ${{ inputs.lineage_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+            /usr/local/lib/android/sdk /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune -a -f || true
+          df -h / | tail -n 1
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-snowcastle-${{ inputs.lineage_branch }}-${{ inputs.partition_scheme }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-snowcastle-${{ inputs.lineage_branch }}-${{ inputs.partition_scheme }}-
+            ccache-snowcastle-${{ inputs.lineage_branch }}-
+      - name: Build LineageOS snowcastle (j71b)
+        run: bash android/ci/build-lineage.sh
+      - name: Upload snowcastle artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snowcastle-${{ inputs.partition_scheme }}-${{ github.run_id }}
+          path: |
+            lineage/out/target/product/snowcastle/*.zip
+            lineage/out/target/product/snowcastle/*.img
+            lineage/out/target/product/snowcastle/m1n1*.bin
+            lineage/out/target/product/snowcastle/m1n1*.txt
+            lineage/out/target/product/snowcastle/kernel
+            lineage/out/target/product/snowcastle/dtb.img
+          if-no-files-found: warn
+          retention-days: 14
+          compression-level: 0

@@ -1,0 +1,66 @@
+diff --git a/drivers/bluetooth/hci_bcm.c b/drivers/bluetooth/hci_bcm.c
+index 5ba504c..2d46c22 100644
+--- a/drivers/bluetooth/hci_bcm.c
++++ b/drivers/bluetooth/hci_bcm.c
+@@ -1678,6 +1678,8 @@ static const struct of_device_id bcm_bluetooth_of_match[] = {
+ 	{ .compatible = "brcm,bcm43540-bt", .data = &bcm4354_device_data },
+ 	{ .compatible = "apple,j172-bcm4355c1-bt",
+ 	  .data = &bcm4355_j172_device_data },
++	{ .compatible = "apple,j71b-bcm4355c1-bt",
++	  .data = &bcm4355_j172_device_data },
+ 	{ .compatible = "brcm,bcm4355c1-bt", .data = &bcm4355_device_data },
+ 	{ .compatible = "brcm,bcm4335a0" },
+ 	{ .compatible = "cypress,cyw4373a0-bt", .data = &cyw4373a0_device_data },
+diff --git a/drivers/input/touchscreen/apple_z2.c b/drivers/input/touchscreen/apple_z2.c
+index ec84de9..cb00c47 100644
+--- a/drivers/input/touchscreen/apple_z2.c
++++ b/drivers/input/touchscreen/apple_z2.c
+@@ -93,6 +93,7 @@ enum apple_z2_protocol_state {
+ enum apple_z2_variant {
+ 	APPLE_Z2_VARIANT_GENERIC,
+ 	APPLE_Z2_VARIANT_J172,
++	APPLE_Z2_VARIANT_J71B,
+ 	APPLE_Z2_VARIANT_D11,
+ 	APPLE_Z2_VARIANT_D111,
+ };
+@@ -147,7 +148,11 @@ struct apple_z2 {
+ 
+ static bool apple_z2_is_j172(const struct apple_z2 *z2)
+ {
+-	return z2->variant == APPLE_Z2_VARIANT_J172;
++	/* J71b is the same iPad z2 family as J172 for the protocol steps this
++	 * helper gates (initial config, init reads, CS delay); needs device
++	 * verification, see android/BRINGUP.md in Testomarch. */
++	return z2->variant == APPLE_Z2_VARIANT_J172 ||
++	       z2->variant == APPLE_Z2_VARIANT_J71B;
+ }
+ 
+ static bool apple_z2_is_d11(const struct apple_z2 *z2)
+@@ -2211,6 +2216,11 @@ static const struct apple_z2_chip_info apple_z2_j172_info = {
+ 	.variant = APPLE_Z2_VARIANT_J172,
+ };
+ 
++static const struct apple_z2_chip_info apple_z2_j71b_info = {
++	.name = "iPad7,5 Touchscreen",
++	.variant = APPLE_Z2_VARIANT_J71B,
++};
++
+ static const struct apple_z2_chip_info apple_z2_d11_info = {
+ 	.name = "iPhone9,2 Touchscreen",
+ 	.variant = APPLE_Z2_VARIANT_D11,
+@@ -2415,6 +2425,7 @@ static const struct of_device_id apple_z2_of_match[] = {
+ 	{ .compatible = "apple,j293-touchbar", .data = &apple_z2_j293_info },
+ 	{ .compatible = "apple,j493-touchbar", .data = &apple_z2_j493_info },
+ 	{ .compatible = "apple,j172-touchscreen", .data = &apple_z2_j172_info },
++	{ .compatible = "apple,j71b-touchscreen", .data = &apple_z2_j71b_info },
+ 	{ .compatible = "apple,d11-touchscreen", .data = &apple_z2_d11_info },
+ 	{ .compatible = "apple,d111-touchscreen", .data = &apple_z2_d111_info },
+ 	{}
+@@ -2425,6 +2436,7 @@ static struct spi_device_id apple_z2_of_id[] = {
+ 	{ .name = "j293-touchbar", .driver_data = (kernel_ulong_t)&apple_z2_j293_info },
+ 	{ .name = "j493-touchbar", .driver_data = (kernel_ulong_t)&apple_z2_j493_info },
+ 	{ .name = "j172-touchscreen", .driver_data = (kernel_ulong_t)&apple_z2_j172_info },
++	{ .name = "j71b-touchscreen", .driver_data = (kernel_ulong_t)&apple_z2_j71b_info },
+ 	{ .name = "d11-touchscreen", .driver_data = (kernel_ulong_t)&apple_z2_d11_info },
+ 	{ .name = "d111-touchscreen", .driver_data = (kernel_ulong_t)&apple_z2_d111_info },
+ 	{}

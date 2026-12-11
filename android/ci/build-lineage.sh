@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# Build LineageOS snowcastle (Apple A10 devices) with this fork's iPad 6
+# (Wi-Fi, j71b) kernel DTS + driver compatibles, in ./lineage.
+#
+# Env:
+#   LINEAGE_BRANCH              lineage branch to sync (default lineage-24.0)
+#   SNOWCASTLE_PARTITION_SCHEME normal|apfs (default normal)
+#   JOBS                        parallel jobs (default: nproc)
+#
+# This is a from-scratch LineageOS build: expect a multi-GB shallow sync and
+# hours of compile on a cold tree. It is meant for CI (see
+# .github/workflows/android.yml) or a big workstation; it will not fit in a
+# small checkout. Apple firmware/syscfg are NOT included (per-device, from
+# the user's own iPad); see android/BRINGUP.md.
+set -euo pipefail
+
+LINEAGE_BRANCH=${LINEAGE_BRANCH:-lineage-24.0}
+SNOWCASTLE_PARTITION_SCHEME=${SNOWCASTLE_PARTITION_SCHEME:-normal}
+export SNOWCASTLE_PARTITION_SCHEME
+JOBS=${JOBS:-$(nproc)}
+HERE=$(cd "$(dirname "$0")" && pwd)
+PROJECT=$(cd "$HERE/../.." && pwd)
+WORK=${LINEAGE_WORK:-"$PROJECT/lineage"}
+export USE_CCACHE=1
+export CCACHE_EXEC=${CCACHE_EXEC:-ccache}
+export CCACHE_MAXSIZE=${CCACHE_MAXSIZE:-8G}
+
+log() { printf '\n==> %s\n' "$*"; }
+
+if command -v apt-get >/dev/null; then
+  log "installing build dependencies"
+  sudo apt-get update
+  sudo apt-get install -y \
+    bc bison build-essential ccache curl flex g++-multilib \
+    gcc-aarch64-linux-gnu git gnupg gperf imagemagick \
+    lib32ncurses-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev \
+    libxml2 libxml2-utils lzop pngcrush rsync squashfs-tools xsltproc zip \
+    zlib1g-dev python3 device-tree-compiler xz-utils pkg-config libelf-dev
+fi
+
+mkdir -p "$WORK" ~/bin
+if ! command -v repo >/dev/null; then
+  log "installing repo tool"
+  curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+  chmod +x ~/bin/repo
+fi
+export PATH="$HOME/bin:$PATH"
+
+cd "$WORK"
+if [[ ! -d .repo ]]; then
+  log "repo init ($LINEAGE_BRANCH, shallow)"
+  repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
+    --depth 1 --no-clone-bundle 2>/dev/null || \
+    repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH"
+fi
+log "repo sync"
+repo sync -c --no-tags --no-clone-bundle --optimized-fetch -j"$JOBS"
+
+log "selecting snowcastle (clones device tree + deps)"
+set +u
+# shellcheck disable=SC1091
+source build/envsetup.sh
+set -u
+breakfast snowcastle
+if [[ ! -d device/apple/snowcastle ]]; then
+  echo "device/apple/snowcastle missing after breakfast" >&2
+  exit 1
+fi
+
+# Kernel v7.2+ needs this Lineage change (see snowcastle README).
+log "repopick 496351 (kernel 7.2 fix; tolerated if it does not apply)"
+repopick -f 496351 || echo "WARNING: repopick 496351 failed; continuing" >&2
+
+log "kernel: Pauli1Go HoolockLinux"
+if [[ ! -d kernel/apple/HoolockLinux ]]; then
+  mkdir -p kernel/apple
+  git clone --depth 1 --branch hoolock \
+    https://github.com/Pauli1Go/HoolockLinux kernel/apple/HoolockLinux
+fi
+KDIR=kernel/apple/HoolockLinux
+
+apply_patch_url() {
+  # NAME URL: android.googlesource ?format=TEXT is base64.
+  local name=$1 url=$2
+  log "kernel patch: $name"
+  if grep -q "$(basename "$url" .patch | sed 's/^ANDROID-//')" "$KDIR/.applied-patches" 2>/dev/null; then
+    return 0
+  fi
+  curl -fsSL "$url?format=TEXT" | base64 -d > "/tmp/$name.patch" || return 1
+  patch -p1 --forward --batch --fuzz=3 -d "$KDIR" < "/tmp/$name.patch" || {
+    echo "WARNING: $name did not apply cleanly; continuing (check kernel features)" >&2
+    return 1
+  }
+  md5sum "/tmp/$name.patch" >> "$KDIR/.applied-patches" 2>/dev/null || true
+}
+apply_patch_url usb-gadget-uevent \
+  "https://android.googlesource.com/kernel/common-patches/+/refs/heads/main-kernel/android-mainline/ANDROID-usb-gadget-configfs-Add-Uevent-to-notify-userspace.patch" || true
+apply_patch_url memfd-ashmem-shim \
+  "https://android.googlesource.com/kernel/common-patches/+/refs/heads/main-kernel/android-mainline/ANDROID-mm-memfd-ashmem-shim-Introduce-shim-layer.patch" || true
+apply_patch_url shmem-memfd-ashmem \
+  "https://android.googlesource.com/kernel/common-patches/+/refs/heads/main-kernel/android-mainline/ANDROID-mm-shmem-Use-memfd-ashmem-shim-ioctl-handler.patch" || true
+log "kernel patch: selinux permissive hack"
+curl -fsSL "https://github.com/LineageOS/android_kernel_virt_virtio/commit/a723c1431987aec6e44f5ef20c9424a95727adf8.patch" \
+  | patch -p1 --forward --batch --fuzz=3 -d "$KDIR" \
+  || echo "WARNING: selinux hack patch did not apply; continuing" >&2
+
+# The shim patch adds MEMFD_ASHMEM_SHIM depending on ASHMEM_C, which this
+# kernel does not have (snowcastle README: drop that dependency).
+python3 - "$KDIR/mm/Kconfig" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text()
+m = re.search(r'(config MEMFD_ASHMEM_SHIM.*?)(?=\nconfig |\nendmenu|\Z)', t, re.S)
+if not m:
+    print("MEMFD_ASHMEM_SHIM not in mm/Kconfig (shim patch not applied?)", file=sys.stderr)
+    sys.exit(0)
+block = m.group(1)
+new = re.sub(r'.*depends on ASHMEM_C.*\n', '', block)
+if new != block:
+    p.write_text(t[:m.start(1)] + new + t[m.end(1):])
+    print("dropped ASHMEM_C dependency from MEMFD_ASHMEM_SHIM")
+else:
+    print("MEMFD_ASHMEM_SHIM has no ASHMEM_C dependency to drop")
+PY
+
+log "kernel: this fork's j71b patches + DTS"
+git -C "$KDIR" apply --3way "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch" \
+  || patch -p1 -d "$KDIR" < "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch"
+cp "$PROJECT/android/kernel/t8010-j71b.dts" "$KDIR/arch/arm64/boot/dts/apple/t8010-j71b.dts"
+
+log "kernel module: linux-apfs-rw (required by BoardConfig)"
+if [[ ! -d kernel/apple/HoolockLinux-modules/linux-apfs-rw ]]; then
+  mkdir -p kernel/apple/HoolockLinux-modules
+  git clone --depth 1 https://github.com/linux-apfs/linux-apfs-rw \
+    kernel/apple/HoolockLinux-modules/linux-apfs-rw
+  sed -i 's|KERNEL_DIR|KERNEL_SRC|g;s|make |$(MAKE) |g;s|install:|modules_install:|g' \
+    kernel/apple/HoolockLinux-modules/linux-apfs-rw/Makefile
+fi
+
+log "device utilities + ipsw prebuilt"
+DT=device/apple/snowcastle
+curl -fsSL https://raw.githubusercontent.com/corellium/projectsandcastle/master/hcdpack/hcdpack.c \
+  -o "$DT/utilities/hcdpack/hcdpack.c"
+if [[ ! -d "$DT/utilities/hKernelFWExtractor/hKernelFWExtractor" ]]; then
+  git clone --depth 1 https://github.com/HoolockLinux/hKernelFWExtractor \
+    "$DT/utilities/hKernelFWExtractor/hKernelFWExtractor"
+fi
+if [[ ! -d "$DT/utilities/makez2fw/makez2fw" ]]; then
+  rm -rf /tmp/hoolock-fw
+  git clone --depth 1 --filter=blob:none --sparse \
+    https://github.com/Pauli1Go/HoolockLinux-linux-firmware /tmp/hoolock-fw
+  git -C /tmp/hoolock-fw sparse-checkout set makez2fw
+  mkdir -p "$DT/utilities/makez2fw"
+  cp -R /tmp/hoolock-fw/makez2fw "$DT/utilities/makez2fw/makez2fw"
+fi
+if [[ ! -x "$DT/prebuilts/ipsw/ipsw" ]]; then
+  mkdir -p "$DT/prebuilts/ipsw" /tmp/ipsw-dl
+  asset=$(curl -fsSL https://api.github.com/repos/blacktop/ipsw/releases/latest \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if "linux_arm64" in a["name"] and a["name"].endswith(".tar.gz")))')
+  curl -fsSL "$asset" | tar -xz -C /tmp/ipsw-dl
+  found=$(find /tmp/ipsw-dl -name ipsw -type f | head -n 1)
+  [[ -n $found ]] || { echo "ipsw binary not in $asset" >&2; exit 1; }
+  cp "$found" "$DT/prebuilts/ipsw/ipsw"
+  chmod +x "$DT/prebuilts/ipsw/ipsw"
+fi
+
+log "m1n1 (Pauli1Go fork, idevice branch)"
+if command -v rustup >/dev/null; then
+  rustup target add aarch64-unknown-none-softfloat
+else
+  curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+  export PATH="$HOME/.cargo/bin:$PATH"
+  rustup target add aarch64-unknown-none-softfloat
+fi
+if [[ ! -d "$PROJECT/lineage/m1n1-work" ]]; then
+  git clone --depth 1 --recursive --branch idevice \
+    https://github.com/Pauli1Go/m1n1 m1n1-work
+fi
+make -C m1n1-work -j"$JOBS"
+[[ -f m1n1-work/build/m1n1.bin ]] || { ls m1n1-work/build >&2; exit 1; }
+mkdir -p "$DT/prebuilts"
+cp m1n1-work/build/m1n1.bin "$DT/prebuilts/m1n1.bin"
+# Per-device SysCfg payloads cannot be built here; capture on the iPad 6
+# and drop in device/apple/snowcastle/prebuilts/m1n1-syscfg.payload
+# (see BRINGUP.md) before rebuilding the m1n1 blobs.
+
+if [[ -z ${TARGET_KERNEL_CLANG_PATH:-} ]]; then
+  clang_bin=$(ls -d prebuilts/clang/host/linux-x86/*/bin/clang 2>/dev/null | sort | tail -n 1 || true)
+  if [[ -n $clang_bin ]]; then
+    TARGET_KERNEL_CLANG_PATH=$(dirname "$(dirname "$clang_bin")")
+  else
+    log "downloading LLVM 22.1.0 for the kernel"
+    mkdir -p ~/llvm-dl
+    curl -fsSL https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.0/LLVM-22.1.0-Linux-X64.tar.xz \
+      | tar -xJ -C ~/llvm-dl --strip-components=1
+    TARGET_KERNEL_CLANG_PATH=$HOME/llvm-dl
+  fi
+  export TARGET_KERNEL_CLANG_PATH
+fi
+log "TARGET_KERNEL_CLANG_PATH=$TARGET_KERNEL_CLANG_PATH"
+
+log "building snowcastle ($SNOWCASTLE_PARTITION_SCHEME)"
+set +u
+# shellcheck disable=SC1091
+source build/envsetup.sh
+set -u
+breakfast snowcastle
+m snow -j"$JOBS"
+
+log "done; artifacts in out/target/product/snowcastle:"
+ls -lh out/target/product/snowcastle/ | head -n 40

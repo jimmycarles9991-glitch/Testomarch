@@ -6,3 +6,5 @@ __pycache__/
 .DS_Store
 orchard.local.toml
 .orchard/
+lineage/
+m1n1-work/
