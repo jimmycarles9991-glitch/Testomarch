@@ -174,7 +174,8 @@ log "selecting snowcastle (clones device tree + deps)"
 set +u
 # shellcheck disable=SC1091
 source build/envsetup.sh
-set -u
+# envsetup/breakfast reference optional args ($2) that nounset rejects;
+# keep set +u until after lunch below.
 breakfast snowcastle
 df -h "$WORK" | tail -n 1
 avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
@@ -245,8 +246,13 @@ else:
 PY
 
 log "kernel: this fork's j71b patches + DTS"
-git -C "$KDIR" apply --3way "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch" \
-  || patch -p1 -d "$KDIR" < "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch"
+# Idempotent: a resumed run must not re-apply onto an already-patched tree.
+if git -C "$KDIR" apply --reverse --check "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch" 2>/dev/null; then
+  echo "j71b driver patch already applied; skipping"
+else
+  git -C "$KDIR" apply --3way "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch" \
+    || patch -p1 -d "$KDIR" < "$PROJECT/android/kernel/patches/0001-j71b-z2-and-bt-compatibles.patch"
+fi
 cp "$PROJECT/android/kernel/t8010-j71b.dts" "$KDIR/arch/arm64/boot/dts/apple/t8010-j71b.dts"
 
 log "kernel module: linux-apfs-rw (required by BoardConfig)"
@@ -324,7 +330,6 @@ log "building snowcastle ($SNOWCASTLE_PARTITION_SCHEME)"
 set +u
 # shellcheck disable=SC1091
 source build/envsetup.sh
-set -u
 breakfast snowcastle
 df -h "$WORK" | tail -n 1
 avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
@@ -336,6 +341,7 @@ fi
 # user, not the userdebug breakfast defaults to: much smaller out/ on a
 # runner disk that the sync already half-filled.
 lunch lineage_snowcastle-user
+set -u
 
 log "dropping .repo object stores (worktrees stay; git history is not built from)"
 # The shallow sync's object packs duplicate the worktrees at roughly the
