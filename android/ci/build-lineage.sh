@@ -27,10 +27,11 @@ export CCACHE_MAXSIZE=${CCACHE_MAXSIZE:-4G}
 
 log() { printf '\n==> %s\n' "$*"; }
 
-if command -v apt-get >/dev/null; then
+if command -v apt-get >/dev/null && [[ ${SKIP_APT:-0} != 1 ]]; then
   log "installing build dependencies"
-  sudo apt-get update
-  sudo apt-get install -y \
+  SUDO=$(id -u -eq 0 && echo "" || echo sudo)
+  $SUDO apt-get update
+  $SUDO apt-get install -y \
     bc bison build-essential ccache curl flex \
     git gnupg gperf imagemagick \
     lib32ncurses-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev \
@@ -39,9 +40,9 @@ if command -v apt-get >/dev/null; then
   # Cross compiler for m1n1 only (the kernel uses clang). The meta-package
   # conflicts with g++-multilib on Ubuntu 24.04 runners, hence separate and
   # version-pinned first.
-  sudo apt-get install -y gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu \
+  $SUDO apt-get install -y gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu \
     binutils-aarch64-linux-gnu \
-    || sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+    || $SUDO apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
     || echo "WARNING: aarch64 cross compiler unavailable; m1n1 step will fail" >&2
 fi
 
@@ -360,7 +361,7 @@ df -h "$WORK" | tail -n 1
   done
 ) &
 watchdog=$!
-m snow -j"$JOBS" 2>&1 | tee "$PROJECT/android-build.log"
+m snow -j"$JOBS" 2>&1 | tee "${ANDROID_BUILD_LOG:-$PROJECT/android-build.log}"
 build_rc=${PIPESTATUS[0]}
 kill "$watchdog" 2>/dev/null || true
 if [[ $build_rc -eq 0 ]]; then
