@@ -40,14 +40,18 @@ class CIEfficiency(unittest.TestCase):
         self.assertIn('--retry-all-errors', dependencies)
         self.assertIn('HARDWARE_TAG=$(retry newest_dev)', dependencies)
 
-    def test_artwork_needs_a_mac_only_when_boot_changed(self):
+    def test_artwork_is_drawn_on_linux_only_when_boot_changed(self):
         key = "key: boot-artwork-v1-${{ hashFiles('boot/**') }}"
         check, artwork = job(self.workflow, 'artwork-check'), job(self.workflow, 'artwork')
         self.assertIn('runs-on: ubuntu-24.04', check)
+        self.assertIn('runner: ubuntu-24.04', check)
+        self.assertNotIn('macos', self.workflow)
         self.assertIn('lookup-only: true', check)
         self.assertIn(key, check)
         self.assertIn(key, artwork)
         self.assertIn('runs-on: ${{ needs.artwork-check.outputs.runner }}', artwork)
+        self.assertIn('apt-get install -y imagemagick librsvg2-bin', artwork)
+        self.assertNotIn('brew install', artwork)
         self.assertEqual(artwork.count("steps.kept.outputs.cache-hit != 'true'"), 3)
 
     def test_no_package_but_omarchy_a_is_built_here(self):

@@ -158,15 +158,16 @@ jobs:
   # some building, and nothing is published (release, dev build) unless the
   # tests passed.
   artwork-check:
-    # The artwork is drawn on a Mac, and only when boot/ changed: otherwise the
-    # kept result of its last drawing is used, on a Linux runner. An Intel
-    # Mac: GitHub is short of arm64 Mac runners and drops a job that gets none
-    # within 15 minutes; the drawing is the same on either kind.
+    # The artwork is drawn on Linux, and only when boot/ changed: otherwise
+    # the kept result of its last drawing is used. It needs only
+    # rsvg-convert and ImageMagick, both in apt: drawing it on a Mac via
+    # Homebrew spent a cold runner's first run upgrading the whole brew
+    # installation (cmake and friends) before rasterizing an SVG.
     if: needs.orchard.outputs.release != '' || github.event_name == 'workflow_dispatch' || needs.orchard.outputs.dev == 'true'
     needs: orchard
     runs-on: ubuntu-24.04
     outputs:
-      runner: ${{ steps.kept.outputs.cache-hit == 'true' && 'ubuntu-24.04' || 'macos-15-intel' }}
+      runner: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -205,7 +206,7 @@ jobs:
         if: inputs.reuse_run_id == '' && steps.kept.outputs.cache-hit != 'true'
         with:
           python-version: '3.14'
-      - run: brew install imagemagick librsvg
+      - run: sudo apt-get update && sudo apt-get install -y imagemagick librsvg2-bin
         if: inputs.reuse_run_id == '' && steps.kept.outputs.cache-hit != 'true'
       - name: Generate the boot artwork, data for orchard's m1n1
         if: inputs.reuse_run_id == '' && steps.kept.outputs.cache-hit != 'true'
