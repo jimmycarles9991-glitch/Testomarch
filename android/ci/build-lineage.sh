@@ -111,14 +111,12 @@ while stack:
 # top-level test suites, and lint/cmdline-tooling prebuilts. Measured cost
 # of syncing them (chunk aj alone: 44G) is what filled the runner.
 EXCLUDE_PREFIXES = (
-    "prebuilts/gcc/", "kernel/prebuilts/", "external/emulator",
-    "prebuilts/android-emulator", "prebuilts/qemu-kernel",
-    # Test suites the product never builds; suite_harness/csuite and
-    # robolectric-extensions stay: they provide soong module types
-    # (csuite_test, robolectric_test) that other Android.bp files use.
+    # Emulator/qemu and the big test suites are never in this product.
+    # Everything else stays synced: several "irrelevant-looking" prebuilts
+    # provide soong modules the analysis phase requires (lint_api lives in
+    # prebuilts/cmdline-tools; csuite_test's plugin in test/suite_harness).
+    "external/emulator", "prebuilts/android-emulator", "prebuilts/qemu-kernel",
     "test/vts", "test/cts-root", "test/catbox", "test/dittosuite", "test/mlts/",
-    "prebuilts/cmdline-tools", "prebuilts/abi-dumps/",
-    "prebuilts/gradle-plugin", "prebuilts/ktlint", "prebuilts/checkstyle",
 )
 paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
 print(f"{len(paths)} merged projects (notdefault + excluded prebuilts/test)", file=sys.stderr)
@@ -151,7 +149,6 @@ log "pruning source trees this product does not build from"
 # changes. Clang versions are kept whole: soong and the kernel between
 # them reference several (guessing wrong here deleted r596125, which
 # prebuilts/clang's Android.bp requires).
-rm -rf kernel/prebuilts/common-modules external/emulator prebuilts/gcc || true
 rm -rf development/samples development/testrunner || true
 for d in device/*/; do
   case "$d" in
