@@ -17,6 +17,12 @@ on:
         required: true
         type: string
         default: lineage-24.0
+      runner:
+        description: GitHub runner (large needs paid larger runners enabled)
+        required: true
+        type: choice
+        options: [ubuntu-24.04, ubuntu-24.04-large]
+        default: ubuntu-24.04
 
 concurrency:
   group: android-${{ inputs.partition_scheme }}
@@ -27,7 +33,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 360
     env:
       SNOWCASTLE_PARTITION_SCHEME: ${{ inputs.partition_scheme }}
