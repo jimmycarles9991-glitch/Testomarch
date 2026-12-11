@@ -66,6 +66,22 @@ log "repo sync"
 repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS"
 df -h "$WORK" | tail -n 1
 du -sh .repo 2>/dev/null || true
+du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
+
+log "pruning source trees this product does not build from"
+# A shallow Lineage sync plus build out/ does not fit a 145G runner disk
+# otherwise (attempts so far filled it during sync/build). Everything below
+# is outside snowcastle's product graph (source-built kernel, not GKI
+# prebuilt modules; emulator and platform test suites are never in the
+# product) — the build fails loudly if that ever changes. Clang versions
+# are kept whole: soong pins a specific one.
+rm -rf kernel/prebuilts/common-modules external/emulator test/platform prebuilts/gcc || true
+ndk_current=$(readlink -f prebuilts/ndk/current 2>/dev/null || true)
+newest_ndk=$(ls -d prebuilts/ndk/*/ 2>/dev/null | sort -V | tail -n 1)
+for d in prebuilts/ndk/*/; do
+  [[ $d == "$newest_ndk" || $d == "$ndk_current" || $d == "prebuilts/ndk/current/" ]] || rm -rf "$d"
+done
+df -h "$WORK" | tail -n 1
 
 log "selecting snowcastle (clones device tree + deps)"
 set +u
