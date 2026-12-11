@@ -142,28 +142,14 @@ df -h "$WORK" | tail -n 1
 du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
 
-log "pruning source trees this product does not build from"
-# A shallow Lineage sync plus build out/ does not fit a 145G runner disk
-# otherwise (attempts so far filled it during sync/build). Everything below
-# is outside snowcastle's product graph (source-built kernel, not GKI
-# prebuilt modules; emulator, other vendors' device trees and the test
-# suites are never in the product) — the build fails loudly if that ever
-# changes. Clang versions are kept whole: soong and the kernel between
-# them reference several (guessing wrong here deleted r596125, which
-# prebuilts/clang's Android.bp requires).
-rm -rf development/samples development/testrunner || true
-for d in device/*/; do
-  case "$d" in
-    device/apple/|device/mainline/|device/generic/|device/google/) ;;
-    *) rm -rf "$d" ;;
-  esac
-done
-ndk_current=$(readlink -f prebuilts/ndk/current 2>/dev/null || true)
-newest_ndk=$(ls -d prebuilts/ndk/*/ 2>/dev/null | sort -V | tail -n 1)
-for d in prebuilts/ndk/*/; do
-  [[ $d == "$newest_ndk" || $d == "$ndk_current" || $d == "prebuilts/ndk/current/" ]] || rm -rf "$d"
-done
 df -h "$WORK" | tail -n 1
+# No post-sync pruning: soong analysis loads every Android.bp in the tree
+# and resolves module references globally, so deleting "unused" dirs
+# (development/samples held aconfig_demo_flags_java_lib; test/suite_harness
+# held csuite_test; prebuilts/cmdline-tools held lint_api) breaks the build
+# with undefined-module errors far from the deletion. Disk-constrained CI
+# relied on this prune plus object dropping; it never fit, and correctness
+# wins. The df guard below still refuses to start a build that cannot fit.
 avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
 if [[ ${avail_gb:-0} -lt 25 ]]; then
   echo "ERROR: only ${avail_gb}G free before build; refusing to fill the disk and lose the log" >&2
