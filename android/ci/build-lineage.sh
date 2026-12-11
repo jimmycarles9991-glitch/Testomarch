@@ -358,8 +358,12 @@ log "dropping .repo object stores (worktrees stay; git history is not built from
 # the missing history (empty version strings), and no repo command runs
 # after this point. This is the difference between fitting and filling the
 # runner disk during the compile.
-rm -rf .repo/project-objects
-find .repo/projects -name '*.pack' -delete 2>/dev/null || true
+# Local builds (plenty of disk) skip this: deleting objects leaves every
+# project's gitdir broken (bad object HEAD) and makes resumes expensive.
+if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
+  rm -rf .repo/project-objects
+  find .repo/projects -name '*.pack' -delete 2>/dev/null || true
+fi
 df -h "$WORK" | tail -n 1
 
 # Watchdog: if the build fills the disk anyway, stop it while logs can
