@@ -57,13 +57,43 @@ cd "$WORK"
 if [[ ! -d .repo ]]; then
   log "repo init ($LINEAGE_BRANCH, shallow)"
   # --depth belongs to init (repo sync has no such flag in 2.74); a full-depth
-  # sync is ~100 GB and fills the runner. Verify it stuck in manifest.xml.
+  # sync is ~100 GB and fills the runner.
   repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" --depth 1 \
     || repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH"
-  grep -o 'depth="1"' .repo/manifest.xml | head -n 1 || echo "WARNING: shallow depth not in manifest" >&2
 fi
-log "repo sync"
-repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS"
+echo "manifest clone-depth attrs: $(grep -rho 'clone-depth="1"' .repo/manifests/ 2>/dev/null | wc -l)"
+
+# Chunked sync with a disk guard between chunks: a single repo sync that
+# fills the disk loses the runner logs entirely, so stop cleanly (with a
+# du breakdown) while there is still space to write them.
+log "repo sync (chunked, guarded)"
+python3 - <<'PY' > /tmp/projects.txt
+import pathlib, xml.etree.ElementTree as ET
+paths = set()
+for f in pathlib.Path(".repo/manifests").rglob("*.xml"):
+    try:
+        tree = ET.parse(f)
+    except Exception:
+        continue
+    for p in tree.iter("project"):
+        if p.get("path"):
+            paths.add(p.get("path"))
+print("\n".join(sorted(paths)))
+PY
+rm -f /tmp/chunk-*
+split -l 100 /tmp/projects.txt /tmp/chunk-
+for chunk in /tmp/chunk-*; do
+  echo "sync chunk $chunk ($(wc -l < "$chunk") projects)"
+  # shellcheck disable=SC2046
+  repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS" $(cat "$chunk")
+  df -h "$WORK" | tail -n 1
+  avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+  if [[ ${avail_gb:-0} -lt 35 ]]; then
+    echo "DISK GUARD after sync chunk $chunk: only ${avail_gb}G free" >&2
+    du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
+    exit 1
+  fi
+done
 df -h "$WORK" | tail -n 1
 du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
@@ -108,6 +138,13 @@ set +u
 source build/envsetup.sh
 set -u
 breakfast snowcastle
+df -h "$WORK" | tail -n 1
+avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+if [[ ${avail_gb:-0} -lt 30 ]]; then
+  echo "DISK GUARD after breakfast: only ${avail_gb}G free" >&2
+  du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
+  exit 1
+fi
 if [[ ! -d device/apple/snowcastle ]]; then
   echo "device/apple/snowcastle missing after breakfast" >&2
   exit 1
@@ -251,6 +288,13 @@ set +u
 source build/envsetup.sh
 set -u
 breakfast snowcastle
+df -h "$WORK" | tail -n 1
+avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+if [[ ${avail_gb:-0} -lt 30 ]]; then
+  echo "DISK GUARD after breakfast: only ${avail_gb}G free" >&2
+  du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
+  exit 1
+fi
 # user, not the userdebug breakfast defaults to: much smaller out/ on a
 # runner disk that the sync already half-filled.
 lunch lineage_snowcastle-user
