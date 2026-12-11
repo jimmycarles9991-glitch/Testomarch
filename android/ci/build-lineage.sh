@@ -200,6 +200,8 @@ if [[ ! -d device/apple/snowcastle ]]; then
 fi
 
 # Kernel v7.2+ needs this Lineage change (see snowcastle README).
+git config --global user.email "build@testomarch.local" || true
+git config --global user.name "Testomarch Build" || true
 log "repopick 496351 (kernel 7.2 fix; tolerated if it does not apply)"
 repopick -f 496351 || echo "WARNING: repopick 496351 failed; continuing" >&2
 
@@ -293,7 +295,7 @@ fi
 if [[ ! -x "$DT/prebuilts/ipsw/ipsw" ]]; then
   mkdir -p "$DT/prebuilts/ipsw" /tmp/ipsw-dl
   asset=$(curl -fsSL https://api.github.com/repos/blacktop/ipsw/releases/latest \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if "linux_arm64" in a["name"] and a["name"].endswith(".tar.gz")))')
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); c=[a["browser_download_url"] for a in d["assets"] if "linux_arm64" in a["name"] and a["name"].endswith(".tar.gz")]; print(next((u for u in c if "/ipsw_" in u), c[0] if c else ""))')
   curl -fsSL "$asset" | tar -xz -C /tmp/ipsw-dl
   found=$(find /tmp/ipsw-dl -name ipsw -type f | head -n 1)
   [[ -n $found ]] || { echo "ipsw binary not in $asset" >&2; exit 1; }
