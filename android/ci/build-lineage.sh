@@ -23,7 +23,7 @@ PROJECT=$(cd "$HERE/../.." && pwd)
 WORK=${LINEAGE_WORK:-"$PROJECT/lineage"}
 export USE_CCACHE=1
 export CCACHE_EXEC=${CCACHE_EXEC:-ccache}
-export CCACHE_MAXSIZE=${CCACHE_MAXSIZE:-8G}
+export CCACHE_MAXSIZE=${CCACHE_MAXSIZE:-4G}
 
 log() { printf '\n==> %s\n' "$*"; }
 
@@ -61,7 +61,9 @@ if [[ ! -d .repo ]]; then
     repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH"
 fi
 log "repo sync"
-repo sync -c --no-tags --no-clone-bundle --optimized-fetch -j"$JOBS"
+repo sync -c --depth 1 --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS"
+df -h "$WORK" | tail -n 1
+du -sh .repo 2>/dev/null || true
 
 log "selecting snowcastle (clones device tree + deps)"
 set +u
@@ -212,6 +214,9 @@ set +u
 source build/envsetup.sh
 set -u
 breakfast snowcastle
+# user, not the userdebug breakfast defaults to: much smaller out/ on a
+# runner disk that the sync already half-filled.
+lunch lineage_snowcastle-user
 m snow -j"$JOBS"
 
 log "done; artifacts in out/target/product/snowcastle:"
