@@ -77,7 +77,7 @@ if [[ -d .repo ]]; then
   # blocks sync checkout), and remove projects whose HEAD object is missing
   # (object stores dropped by an earlier CI-mode run) so sync fresh-clones
   # them instead of failing checkout with "bad object HEAD".
-  repo forall -c 'd=$(git rev-parse --git-dir 2>/dev/null); if [ -d "$d/rebase-merge" ] || [ -d "$d/rebase-apply" ]; then git rebase --abort >/dev/null 2>&1; git checkout -f HEAD >/dev/null 2>&1; fi; git rev-parse --verify HEAD >/dev/null 2>&1 || { echo "repairing broken project $REPO_PATH"; rm -rf "$REPO_PATH" "$d"; }' 2>/dev/null || true
+  repo forall -c 'd=$(git rev-parse --git-dir 2>/dev/null); if [ -d "$d/rebase-merge" ] || [ -d "$d/rebase-apply" ]; then git rebase --abort >/dev/null 2>&1; git checkout -f HEAD >/dev/null 2>&1; fi; git cat-file -e "HEAD^{commit}" 2>/dev/null || { echo "repairing broken project $REPO_PATH"; rm -rf "$REPO_PATH" "$d"; }' 2>/dev/null || true
 fi
 log "repo sync (chunked, guarded)"
 python3 - <<'PY' > /tmp/projects.txt
