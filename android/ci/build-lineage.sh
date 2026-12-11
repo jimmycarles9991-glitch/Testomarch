@@ -336,15 +336,16 @@ fi
 # vendor/mainline's generic_init depends on //external/zstd:libzstd, which
 # upstream's visibility list does not include: soong analysis fails on it.
 # Add the entry idempotently.
-if ! grep -q "vendor/mainline/services/generic_init" external/zstd/Android.bp 2>/dev/null; then
+if ! grep -q '"//vendor:__subpackages__"' external/zstd/Android.bp 2>/dev/null; then
   python3 - <<'PY'
 import pathlib
 p = pathlib.Path("external/zstd/Android.bp")
 t = p.read_text()
 anchor = '"//test/pts:__subpackages__",\n'
 assert anchor in t, "zstd visibility anchor not found"
-p.write_text(t.replace(anchor, anchor + '        "//vendor/mainline/services/generic_init:__subpackages__",\n', 1))
-print("added generic_init to //external/zstd visibility")
+# Packages outside //vendor may only grant //vendor:__subpackages__.
+p.write_text(t.replace(anchor, anchor + '        "//vendor:__subpackages__",\n', 1))
+print("added //vendor visibility to libzstd")
 PY
 fi
 
