@@ -107,7 +107,11 @@ while stack:
 # of syncing them (chunk aj alone: 44G) is what filled the runner.
 EXCLUDE_PREFIXES = (
     "prebuilts/gcc/", "kernel/prebuilts/", "external/emulator",
-    "prebuilts/android-emulator", "prebuilts/qemu-kernel", "test/",
+    "prebuilts/android-emulator", "prebuilts/qemu-kernel",
+    # Test suites the product never builds; suite_harness/csuite and
+    # robolectric-extensions stay: they provide soong module types
+    # (csuite_test, robolectric_test) that other Android.bp files use.
+    "test/vts", "test/cts-root", "test/catbox", "test/dittosuite", "test/mlts/",
     "prebuilts/cmdline-tools", "prebuilts/abi-dumps/",
     "prebuilts/gradle-plugin", "prebuilts/ktlint", "prebuilts/checkstyle",
 )
@@ -121,15 +125,6 @@ for chunk in /tmp/chunk-*; do
   echo "sync chunk $chunk ($(wc -l < "$chunk") projects)"
   # shellcheck disable=SC2046
   repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS" $(cat "$chunk")
-  # Prune old Clang versions as soon as they land (the clang project carries
-  # every version; only soong's pinned one and the newest are ever used).
-  if [[ -d prebuilts/clang/host/linux-x86 ]]; then
-    soong_clang=$(grep -rho 'clang-r[0-9]*' build/soong/cc/config/global.go 2>/dev/null | head -n 1 || true)
-    newest_clang=$(ls -d prebuilts/clang/host/linux-x86/*/ 2>/dev/null | sort | tail -n 1)
-    for d in prebuilts/clang/host/linux-x86/*/; do
-      [[ $d == "$newest_clang" || $d == *"${soong_clang:-none}"* ]] || rm -rf "$d"
-    done
-  fi
   df -h "$WORK" | tail -n 1
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
   if [[ ${avail_gb:-0} -lt 35 ]]; then
@@ -148,9 +143,11 @@ log "pruning source trees this product does not build from"
 # is outside snowcastle's product graph (source-built kernel, not GKI
 # prebuilt modules; emulator, other vendors' device trees and the test
 # suites are never in the product) — the build fails loudly if that ever
-# changes. Clang versions are kept whole except non-default, non-newest.
-rm -rf kernel/prebuilts/common-modules external/emulator test/platform prebuilts/gcc || true
-rm -rf test development/samples development/testrunner || true
+# changes. Clang versions are kept whole: soong and the kernel between
+# them reference several (guessing wrong here deleted r596125, which
+# prebuilts/clang's Android.bp requires).
+rm -rf kernel/prebuilts/common-modules external/emulator prebuilts/gcc || true
+rm -rf development/samples development/testrunner || true
 for d in device/*/; do
   case "$d" in
     device/apple/|device/mainline/|device/generic/|device/google/) ;;
@@ -162,12 +159,6 @@ newest_ndk=$(ls -d prebuilts/ndk/*/ 2>/dev/null | sort -V | tail -n 1)
 for d in prebuilts/ndk/*/; do
   [[ $d == "$newest_ndk" || $d == "$ndk_current" || $d == "prebuilts/ndk/current/" ]] || rm -rf "$d"
 done
-soong_clang=$(grep -rho 'clang-r[0-9]*' build/soong/cc/config/global.go 2>/dev/null | head -n 1 || true)
-newest_clang=$(ls -d prebuilts/clang/host/linux-x86/*/ 2>/dev/null | sort | tail -n 1)
-for d in prebuilts/clang/host/linux-x86/*/; do
-  [[ $d == "$newest_clang" || $d == *"$soong_clang"* ]] || rm -rf "$d"
-done
-echo "soong clang: ${soong_clang:-unknown}, newest kept: $newest_clang"
 df -h "$WORK" | tail -n 1
 avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
 if [[ ${avail_gb:-0} -lt 25 ]]; then
