@@ -105,13 +105,19 @@ while stack:
             groups = [g.strip() for g in (el.get("groups") or "").split(",")]
             if "notdefault" not in groups:
                 paths.add(el.get("path"))
-# No exclusions beyond notdefault: soong analysis resolves the module
-# graph globally, and every excluded family so far (cmdline-tools ->
-# lint_api, test/suite_harness -> csuite_test, test/vts -> vts-tradefed)
-# broke analysis with an undefined module somewhere. Disk-constrained CI
-# runs rely on the post-sync prune + object dropping instead.
-paths = set(paths)
-print(f"{len(paths)} merged projects (notdefault excluded)", file=sys.stderr)
+# Exclusions limited to project families proven not to provide modules any
+# synced Android.bp references (earlier analysis passes with exactly these
+# excluded only ever failed on lint_api/csuite/vts-tradefed/aconfig, all now
+# kept). They also keep the soong graph small enough for an 11G host: with
+# the full tree synced, analysis OOMs. Everything else stays synced.
+EXCLUDE_PREFIXES = (
+    "prebuilts/gcc/", "kernel/prebuilts/", "external/emulator",
+    "prebuilts/android-emulator", "prebuilts/qemu-kernel",
+    "test/cts-root", "test/catbox", "test/dittosuite", "test/mlts/",
+    "prebuilts/abi-dumps/",
+)
+paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
+print(f"{len(paths)} merged projects (notdefault + excluded)", file=sys.stderr)
 print("\n".join(sorted(paths)))
 PY
 rm -f /tmp/chunk-*
@@ -143,7 +149,12 @@ du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
 
 df -h "$WORK" | tail -n 1
-# No post-sync pruning: soong analysis loads every Android.bp in the tree
+# Remove excluded trees if a previous fuller sync left them behind.
+rm -rf prebuilts/gcc kernel/prebuilts external/emulator prebuilts/android-emulator \
+  prebuilts/qemu-kernel test/cts-root test/catbox test/dittosuite test/mlts \
+  prebuilts/abi-dumps 2>/dev/null || true
+df -h "$WORK" | tail -n 1
+# No other post-sync pruning: soong analysis loads every Android.bp in the tree
 # and resolves module references globally, so deleting "unused" dirs
 # (development/samples held aconfig_demo_flags_java_lib; test/suite_harness
 # held csuite_test; prebuilts/cmdline-tools held lint_api) breaks the build
@@ -353,13 +364,22 @@ log "building snowcastle ($SNOWCASTLE_PARTITION_SCHEME)"
 set +u
 # shellcheck disable=SC1091
 source build/envsetup.sh
-breakfast snowcastle
-df -h "$WORK" | tail -n 1
-avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
-if [[ ${avail_gb:-0} -lt 30 ]]; then
-  echo "DISK GUARD after breakfast: only ${avail_gb}G free" >&2
-  du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
-  exit 1
+# Fast resume: lunch's dumpvar glob over the whole tree costs ~15 min on a
+# cold HDD cache. Cache the lunch environment after the first successful
+# breakfast and restore it on SKIP_PREP resumes instead of re-globbing.
+if [[ ${ANDROID_SKIP_PREP:-0} == 1 && -f $WORK/.lunch-env ]]; then
+  echo "restoring lunch env from $WORK/.lunch-env (skipping breakfast glob)"
+  set -a; source "$WORK/.lunch-env"; set +a
+else
+  breakfast snowcastle
+  df -h "$WORK" | tail -n 1
+  avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+  if [[ ${avail_gb:-0} -lt 30 ]]; then
+    echo "DISK GUARD after breakfast: only ${avail_gb}G free" >&2
+    du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
+    exit 1
+  fi
+  env | grep -E '^(TARGET_|PRODUCT_|PLATFORM_|LINEAGE_|SOONG_|ANDROID_|HOST_|OUT_DIR|PATH=|BUILD_ID|TAG_|MAINLINE_)' > "$WORK/.lunch-env" || true
 fi
 # Keep breakfast's variant (userdebug): Android 17's lunch rejects the
 # legacy <product>-user combo, and userdebug is what bring-up wants anyway
