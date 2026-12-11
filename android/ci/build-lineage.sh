@@ -395,6 +395,10 @@ df -h "$WORK" | tail -n 1
   done
 ) &
 watchdog=$!
+# soong_build's graph for a full Lineage tree can exceed an 11G machine and
+# get OOM-killed mid-analysis; cap Go heap so it GCs instead (swap absorbs
+# the rest at some speed cost).
+export GOMEMLIMIT=${GOMEMLIMIT:-6GiB}
 m snow -j"$JOBS" 2>&1 | tee "${ANDROID_BUILD_LOG:-$PROJECT/android-build.log}"
 build_rc=${PIPESTATUS[0]}
 kill "$watchdog" 2>/dev/null || true
