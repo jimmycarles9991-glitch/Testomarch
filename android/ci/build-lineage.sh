@@ -269,7 +269,7 @@ DT=device/apple/snowcastle
 curl -fsSL https://raw.githubusercontent.com/corellium/projectsandcastle/master/hcdpack/hcdpack.c \
   -o "$DT/utilities/hcdpack/hcdpack.c"
 if [[ ! -d "$DT/utilities/hKernelFWExtractor/hKernelFWExtractor" ]]; then
-  git clone --depth 1 https://github.com/HoolockLinux/hKernelFWExtractor \
+  git clone --depth 1 --recursive https://github.com/HoolockLinux/hKernelFWExtractor \
     "$DT/utilities/hKernelFWExtractor/hKernelFWExtractor"
 fi
 if [[ ! -d "$DT/utilities/makez2fw/makez2fw" ]]; then
