@@ -254,7 +254,37 @@ breakfast snowcastle
 # user, not the userdebug breakfast defaults to: much smaller out/ on a
 # runner disk that the sync already half-filled.
 lunch lineage_snowcastle-user
-m snow -j"$JOBS" 2>&1 | tee "$PROJECT/android-build.log"
 
-log "done; artifacts in out/target/product/snowcastle:"
-ls -lh out/target/product/snowcastle/ | head -n 40
+log "dropping .repo object stores (worktrees stay; git history is not built from)"
+# The shallow sync's object packs duplicate the worktrees at roughly the
+# same size. The build reads worktree files; git version stamping tolerates
+# the missing history (empty version strings), and no repo command runs
+# after this point. This is the difference between fitting and filling the
+# runner disk during the compile.
+rm -rf .repo/project-objects
+find .repo/projects -name '*.pack' -delete 2>/dev/null || true
+df -h "$WORK" | tail -n 1
+
+# Watchdog: if the build fills the disk anyway, stop it while logs can
+# still be written and uploaded, instead of losing the runner.
+(
+  while sleep 30; do
+    avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+    if [[ ${avail_gb:-99} -lt 3 ]]; then
+      echo "DISK GUARD: ${avail_gb}G left, stopping build" >&2
+      du -sh out .repo 2>/dev/null >&2 || true
+      pkill -f soong_ui || true
+      pkill -f ninjad || true
+      exit 1
+    fi
+  done
+) &
+watchdog=$!
+m snow -j"$JOBS" 2>&1 | tee "$PROJECT/android-build.log"
+build_rc=${PIPESTATUS[0]}
+kill "$watchdog" 2>/dev/null || true
+if [[ $build_rc -eq 0 ]]; then
+  log "done; artifacts in out/target/product/snowcastle:"
+  ls -lh out/target/product/snowcastle/ | head -n 40
+fi
+exit "$build_rc"
