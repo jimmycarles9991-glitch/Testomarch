@@ -242,7 +242,7 @@ def main():
     action.add_argument('--output', type=Path, help="the package of this checkout, with the recipe")
     action.add_argument('--verify', type=Path)
     action.add_argument('--print-version', action='store_true', help='print the version a build here has')
-    parser.add_argument('--architecture', choices=('aarch64', 'armv7h'))
+    parser.add_argument('--architecture', choices=('aarch64',))
     parser.add_argument('--recipe', type=Path, help="a packages checkout's arch/omarchy-a (default: OMARCHY_A_RECIPE, "
                         "else the package repository's main)")
     parser.add_argument('--builder-image', help='existing Arch Linux ARM builder for the architecture')

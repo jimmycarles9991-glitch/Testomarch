@@ -182,7 +182,7 @@ def main():
     for name in ('base', 'base-receipt', 'outdir'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--release', required=True)
-    parser.add_argument('--architecture', choices=('aarch64', 'armv7h'), default='aarch64')
+    parser.add_argument('--architecture', choices=('aarch64',), default='aarch64')
     args = parser.parse_args()
     print(json.dumps(build(args.base, args.base_receipt, args.outdir, args.release,
                            architecture=args.architecture), indent=2))

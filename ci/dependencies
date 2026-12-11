@@ -64,7 +64,7 @@ retry .venv/bin/python -m pip install -e './.orchard[validate]'
 .venv/bin/python -m pip check
 if [[ "${1:-}" == --tools-only ]]; then exit 0; fi
 [[ $# == 0 ]] || { echo 'Usage: ci/dependencies [--tools-only]' >&2; exit 2; }
-# orchard's static tools: components/boot (arm64) and components/boot-arm (ARMv7).
+# orchard's static tools: components/boot (arm64).
 bundle=tool-components.tar.gz
 [[ -f out/downloads/SHA256SUMS ]] || fetch "$base/SHA256SUMS" -o out/downloads/SHA256SUMS
 fetch "$base/$bundle" -o "out/downloads/$bundle"

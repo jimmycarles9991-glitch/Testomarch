@@ -17,8 +17,7 @@ for value in "$root" "$output" "$package" "$release"; do
 done
 case "$architecture" in
   aarch64) expected_machine=aarch64;;
-  armv7h) expected_machine=armv7l;;
-  *) echo "Unsupported userspace architecture: $architecture" >&2; exit 2;;
+  *) echo "Unsupported userspace architecture: $architecture (aarch64 only: iPad 6 Wi-Fi, j71b)" >&2; exit 2;;
 esac
 [[ $(uname -m) == "$expected_machine" && $EUID == 0 ]] || { echo "Requires an $expected_machine Arch Linux ARM build environment as root" >&2; exit 1; }
 for cmd in pacman repo-add useradd usermod systemctl tar bsdtar python3; do command -v "$cmd" >/dev/null || { echo "Missing $cmd" >&2; exit 1; }; done
@@ -33,7 +32,7 @@ package_file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[
 [[ $package_file == omarchy-a-*-"$architecture".pkg.tar.zst && -f $package/$package_file ]] ||
   { echo "No omarchy-a package for $architecture in $package" >&2; exit 1; }
 [[ ${#requested[@]} -gt 0 ]] || exit 1
-printf '%s\n' "${requested[@]}" | grep -Eq '^linux(-aarch64|-armv7|-rpi)?$' && { echo 'Generic kernel is not an input' >&2; exit 1; }
+printf '%s\n' "${requested[@]}" | grep -Eq '^linux(-aarch64|-rpi)?$' && { echo 'Generic kernel is not an input' >&2; exit 1; }
 # From the Orchard package repository: system/orchard-packages.txt, this architecture's.
 mapfile -t orchard_packages < <(awk -v arch="$architecture" \
   '!/^[[:space:]]*(#|$)/ && (NF == 1 || index(" " $0 " ", " " arch " ")) { print $1 }' "$project/system/orchard-packages.txt")
@@ -53,8 +52,7 @@ mkdir -p "$root/var/lib/pacman" "$root/var/cache/pacman/pkg" "$root/etc"
 #              omarchy-a's releases among them: how a tablet's desktop and
 #              system policy are updated.
 #   [omarchy]  upstream Omarchy's, the way upstream's aarch64 platforms use it,
-#              signed with Omarchy's key: its apps (Omacalc). 64-bit only;
-#              upstream publishes nothing for ARMv7.
+#              signed with Omarchy's key: its apps (Omacalc).
 #   Arch Linux ARM's, as the pacman package lists them.
 # The installed system's pacman.conf gets the same entries, so `pacman -Syu`
 # on a tablet keeps taking these packages from where the image took them. The
@@ -68,17 +66,17 @@ mkdir -p "$root/var/lib/pacman" "$root/var/cache/pacman/pkg" "$root/etc"
 # signs the key below like Omarchy's (system/omarchy-pkgs.asc), and the image
 # gets it from the repository's keyring package.
 orchard_siglevel='Optional TrustAll'
-repositories() { # SOURCE TARGET: SOURCE with [orchard], and [omarchy] on 64-bit, before [core]
+repositories() { # SOURCE TARGET: SOURCE with [orchard] and [omarchy] before [core]
   local name
   for name in orchard omarchy; do
     ! grep -qx "\[$name\]" "$1" || { echo "Already lists [$name]: $1" >&2; return 1; }
   done
   [[ $(grep -cx '\[core\]' "$1") == 1 ]] || { echo "Expected one [core]: $1" >&2; return 1; }
-  awk -v siglevel="$orchard_siglevel" -v omarchy="$([[ $architecture == aarch64 ]] && echo 1)" '
+  awk -v siglevel="$orchard_siglevel" '
     $0 == "[core]" {
       print "[orchard]"; print "SigLevel = " siglevel
       print "Server = https://github.com/OrchardLinux/packages/releases/download/repo-$arch"; print ""
-      if (omarchy) { print "[omarchy]"; print "Server = https://pkgs.omarchy.org/stable/$arch"; print "" }
+      print "[omarchy]"; print "Server = https://pkgs.omarchy.org/stable/$arch"; print ""
     }
     { print }' "$1" > "$2.new" && mv "$2.new" "$2"
 }
@@ -112,11 +110,9 @@ awk -v server="file://$build_pacman/omarchy-a-build" '
 # $arch in the Server lines is the image's, whatever kernel runs this build.
 sed -i "s/^#\?Architecture *=.*/Architecture = $architecture/" "$config"
 cp -a /etc/pacman.d/gnupg "$gpgdir"
-if [[ $architecture == aarch64 ]]; then
-  pacman-key --gpgdir "$gpgdir" --add "$project/system/omarchy-pkgs.asc"
-  pacman-key --gpgdir "$gpgdir" --lsign-key 40DFB630FF42BCFFB047046CF0134EE680CAC571
-  requested+=(omarchy-keyring omacalc)
-fi
+pacman-key --gpgdir "$gpgdir" --add "$project/system/omarchy-pkgs.asc"
+pacman-key --gpgdir "$gpgdir" --lsign-key 40DFB630FF42BCFFB047046CF0134EE680CAC571
+requested+=(omarchy-keyring omacalc)
 for name in "${orchard_packages[@]}"; do
   [[ " ${requested[*]} " == *" $name "* ]] || requested+=("$name")
 done
@@ -159,9 +155,8 @@ repositories "$root/etc/pacman.conf" "$root/etc/pacman.conf"
 cat "$root/etc/pacman.conf.new" > "$root/etc/pacman.conf" && rm "$root/etc/pacman.conf.new"
 # Every dependency of every installed package is met.
 pacman --config "$config" --root "$root" --gpgdir "$gpgdir" -Dk
-# OpenGL, the GPU's driver (64-bit: its Vulkan driver) and the GPU probe are the fork's Mesa's.
-mesa_files=("$root/usr/lib/libEGL_mesa.so.0" "$root/usr/lib/libgbm.so.1")
-[[ $architecture != aarch64 ]] || mesa_files+=("$root/usr/lib/libvulkan_powervr_mesa.so")
+# OpenGL, the A10's GPU Vulkan driver and the GPU probe are the fork's Mesa's.
+mesa_files=("$root/usr/lib/libEGL_mesa.so.0" "$root/usr/lib/libgbm.so.1" "$root/usr/lib/libvulkan_powervr_mesa.so")
 [[ $(pacman --root "$root" -Qoq "${mesa_files[@]}" "$root/usr/lib/orchard/gpu-probe" | sort -u) == mesa ]]
 # The home starts as /etc/skel, which the omarchy-a package filled: the tablet
 # user's defaults, and the record that every migration it ships is done.
@@ -191,8 +186,8 @@ systemctl --root="$root" enable greetd.service NetworkManager.service bluetooth.
   omarchy-channel-edge.service
 : > "$root/etc/machine-id"
 # Without a static name, NetworkManager adopts the network's reverse DNS
-# name and BlueZ advertises "archlinux" to accessories. One image serves every
-# device, iPhones as well as iPads, so the name must not name one.
+# name and BlueZ advertises "archlinux" to accessories. The name must not
+# name the one device this fork serves.
 printf 'omarchy-a\n' > "$root/etc/hostname"
 chmod 644 "$root/etc/hostname"
 rm -f "$root/var/lib/dbus/machine-id" "$root/etc/ssh"/ssh_host_*

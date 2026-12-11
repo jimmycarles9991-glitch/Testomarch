@@ -2,9 +2,9 @@
 """orchard build's entry (orchard.toml [release]): every component of a release, then the release.
 
 orchard runs it as `tools/build.py --version VERSION --output DIRECTORY
-[--platform NAME ... | --platform all] [--architecture aarch64|armv7h]` in this checkout. A release
-has one root of one architecture: the selected platforms' (apple-armv7: armv7h), else
---architecture, else aarch64. Components land in out/components/NAME/KEY/, keyed by the
+[--platform apple-16k ... | --platform all] [--architecture aarch64]` in this checkout. This fork
+targets one device, the iPad 6 (Wi-Fi, j71b) on apple-16k: a release has one
+aarch64 root. Components land in out/components/NAME/KEY/, keyed by the
 files they are made from and the architecture, so a build redoes only what changed: a shell edit
 rebuilds the omarchy-a package and the root, not the artwork. The one package built here is
 omarchy-a, this checkout's own files, with the Orchard package repository's recipe
@@ -53,13 +53,6 @@ INPUTS = {
 }
 
 
-# system/build-armv7-builder prepares the pinned compiler. A release derives
-# its current desktop builder from it, so changes to desktop/install-toolchain
-# cannot leave a stale compiler tag missing a package-time tool.
-ARMV7_COMPILER = 'localhost/omarchy-a-arch-builder:armv7h'
-ARMV7_BUILDER = 'localhost/omarchy-a-desktop-builder:armv7h'
-
-
 def run(*argv):
     print('+', ' '.join(map(str, argv)), flush=True)
     # Scripts it runs use the same Python (tomllib needs 3.11 or newer).
@@ -72,19 +65,20 @@ def python(*argv):
 
 
 def targets(orchard, requested, architecture=None):
-    """Select one userspace architecture before producing any component."""
+    """Select the apple-16k userspace before producing any component."""
     if 'all' in requested and len(requested) != 1:
         raise ValueError('--platform all builds every matching platform and combines with no other')
     explicit = requested if requested != ['all'] else []
     names = list(explicit) if explicit else [p.stem for p in sorted((orchard / 'platforms').glob('*.toml'))]
-    found = {name: platform_arch(name, orchard) for name in names}
-    selected_arch = validate(architecture or (found[names[0]] if explicit else 'aarch64'))
-    if explicit and any(arch != selected_arch for arch in found.values()):
-        raise ValueError('A release must use one userspace architecture; build ARMv7 and AArch64 separately')
-    selected = [name for name, arch in found.items() if arch == selected_arch]
-    if not selected:
-        raise ValueError(f'No platforms build the {selected_arch} userspace')
-    return selected_arch, selected
+    # platform_arch rejects every platform but apple-16k (iPad 6 Wi-Fi, j71b).
+    found = {name: platform_arch(name, orchard) for name in names if name == 'apple-16k'}
+    if not found:
+        raise ValueError('No platforms build the aarch64 userspace '
+                         '(this fork builds only for apple-16k, iPad 6 Wi-Fi j71b)')
+    selected_arch = validate(architecture or 'aarch64')
+    if any(arch != selected_arch for arch in found.values()):
+        raise ValueError('A release must use one userspace architecture')
+    return selected_arch, list(found)
 
 
 # What the packages checkout builds with besides a package's own recipe: its container build.
@@ -164,19 +158,6 @@ def builder_key(image):
     return subprocess.check_output(['podman', 'image', 'inspect', '--format', '{{.Id}}', image], text=True).strip()
 
 
-def prepare_builder(architecture, image, environment=None):
-    """Refresh the default ARMv7 desktop builder from this checkout's toolchain."""
-    if architecture != 'armv7h' or image != ARMV7_COMPILER:
-        return image
-    if environment is None:
-        from desktop.snapshot_buildenv import buildenv
-        environment = buildenv
-    if environment.native():
-        return image
-    environment.build(ARMV7_BUILDER, PROJECT / 'system/armv7/Containerfile', PROJECT, arch='arm')
-    return ARMV7_BUILDER
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--version', required=True)
@@ -188,8 +169,8 @@ def main():
                         'build hands them over)')
     parser.add_argument('--packages', type=Path, help='a checkout of OrchardLinux/packages: build the image\'s '
                         '[orchard] packages whose recipe there is not the published one (default: ORCHARD_PACKAGES)')
-    parser.add_argument('--architecture', choices=('aarch64', 'armv7h'),
-                        help="the root's architecture (default: the selected platforms', else aarch64)")
+    parser.add_argument('--architecture', choices=('aarch64',),
+                        help="the root's architecture (default: aarch64, the iPad 6's)")
     parser.add_argument('--builder-image', help='prepared Arch Linux ARM desktop/root builder for the selected architecture')
     args = parser.parse_args()
     orchard = args.orchard or (Path(os.environ['ORCHARD_CHECKOUT']) if os.environ.get('ORCHARD_CHECKOUT') else None)
@@ -209,9 +190,6 @@ def main():
     except (OSError, KeyError, ValueError) as error:
         parser.error(str(error))
     target_args = ['--architecture', architecture]
-    if architecture == 'armv7h' and not args.builder_image:
-        args.builder_image = ARMV7_COMPILER  # the pinned compiler prepared once for this host
-    args.builder_image = prepare_builder(architecture, args.builder_image)
     builder_args = ['--builder-image', args.builder_image] if args.builder_image else []
     identity = builder_key(args.builder_image)
 
@@ -269,7 +247,7 @@ def main():
     # What orchard supplies finished: its static tools, handed over.
     inputs = args.inputs.resolve()
     document = json.loads(inputs.read_text())
-    if (document.get('architecture') == 'arm') != (architecture == 'armv7h'):
+    if document.get('architecture') != 'arm64':
         parser.error(f'{inputs} holds the parts of another root architecture than {architecture}')
     tools = (document.get('shared') or {}).get('tools')
     if not tools:

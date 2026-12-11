@@ -59,7 +59,7 @@ class RootfsExportTests(unittest.TestCase):
         (binary / 'podman').chmod(0o755)
         contents = b'root-fixture\n' * 8192
         lock = b'fixture 1\n'
-        record = {'architecture': 'armv7h', 'release': 'export-fixture',
+        record = {'architecture': 'aarch64', 'release': 'export-fixture',
                   'bytes': len(contents), 'sha256': hashlib.sha256(contents).hexdigest(),
                   'packages_lock_sha256': hashlib.sha256(lock).hexdigest()}
         files = {'rootfs.tar.gz': contents, 'rootfs.tar.gz.json': json.dumps(record).encode(),
@@ -82,7 +82,7 @@ class RootfsExportTests(unittest.TestCase):
         drained, calls, output = root / 'drained', root / 'calls.jsonl', root / 'output'
         arguments = ['bash', str(project / 'system/build-rootfs'),
             '--output', str(output), '--package', str(package), '--release', 'export-fixture',
-            '--architecture', 'armv7h', '--builder-image', 'export-fixture']
+            '--architecture', 'aarch64', '--builder-image', 'export-fixture']
         if with_local_packages:
             local_packages = root / 'local-packages'
             local_packages.mkdir()

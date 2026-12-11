@@ -1,4 +1,4 @@
-"""Both architectures release the same way: the root as a block image, and nothing of orchard's."""
+"""The aarch64 release: the root as a block image, and nothing of orchard's."""
 import argparse
 from contextlib import redirect_stderr
 import io
@@ -81,27 +81,19 @@ class ReleaseContracts(unittest.TestCase):
         self.assertEqual(receipt['architecture'], 'aarch64')
         self.assertNotIn('platforms', receipt)
 
-    def test_armv7_is_the_root_as_a_block_image_without_a_logo(self):
-        events, commands, document, receipt = self.release('armv7h')
-        self.assertEqual(events, [('root', 'armv7h'), 'orchard.image.root_image'])
-        self.assertEqual(document['root']['format'], 'blocks')
-        for absent in ('cascadia', 'm1n1_armv7', 'pongo', 'm1n1', 'logo', 'platforms', 'install_tools'):
-            self.assertNotIn(absent, document)
-        self.assertEqual(receipt['architecture'], 'armv7h')
-
-    def test_platforms_of_another_architecture_are_refused_before_assembly(self):
-        for architecture, platform in (('armv7h', 'apple-16k'), ('aarch64', 'apple-armv7')):
-            with self.subTest(architecture=architecture), tempfile.TemporaryDirectory() as temporary:
+    def test_platforms_but_apple_16k_are_refused_before_assembly(self):
+        for platform in ('apple-4k', 'apple-armv7'):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 inputs = root / 'inputs.json'
                 inputs.write_text(json.dumps({'orchard': {'commit': 'c' * 40, 'modified': False},
                                               'platforms': {platform: {'kernel': '/unused'}}}))
-                argv = self.arguments(root, architecture, '--inputs', str(inputs))
+                argv = self.arguments(root, 'aarch64', '--inputs', str(inputs))
                 with patch.object(sys, 'argv', argv), patch.object(build, 'build_root') as assemble, \
                         redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
                     build.main()
                 assemble.assert_not_called()
-                self.assertIn('not a platform of the', errors.getvalue())
+                self.assertIn('apple-16k', errors.getvalue())
 
     def test_headless_block_release_uses_the_audited_root_archive(self):
         with tempfile.TemporaryDirectory() as temporary:

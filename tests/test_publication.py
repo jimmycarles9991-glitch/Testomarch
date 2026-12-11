@@ -13,10 +13,6 @@ from test_manifests_and_recovery import ORCHARD, release_files
 def bundle(directory, architecture='aarch64'):
     directory.mkdir()
     root = release_files(directory)
-    if architecture != 'aarch64':
-        (directory / 'logo.bin').unlink()
-        (directory / 'root.blocks.zst').write_bytes(b'armv7 root')
-        root.update(manifests.receipt(directory / 'root.blocks.zst'))
     manifests.write(directory, 'test-1', root, ORCHARD, architecture=architecture)
     (directory / 'build-receipt.json').write_text(json.dumps({'architecture': architecture}))
 
@@ -57,22 +53,14 @@ class HostedPublication(unittest.TestCase):
                 publish([root / 'local'], 'v1', root / 'public')
             self.assertFalse((root / 'public').exists())
 
-    def test_a_32_bit_root_is_pinned_beside_the_64_bit_one(self):
+    def test_only_one_aarch64_root_is_published(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             bundle(root / 'arm64')
-            bundle(root / 'armv7', 'armv7h')
-            path = publish([root / 'armv7', root / 'arm64'], 'v2', root / 'public')
-            index = manifests.tomllib.loads(path.read_text())
-            self.assertTrue(index['release']['url'].endswith('/v2/release.toml'))
-            self.assertTrue(index['releases']['armv7']['url'].endswith('/v2/release-armv7.toml'))
-            arm = manifests.tomllib.loads((root / 'public/release-armv7.toml').read_text())
-            self.assertTrue(arm['root']['url'].endswith('/root-armv7.blocks.zst'))
-            # The same map file is hosted once, under its own name.
-            self.assertTrue(arm['root']['map']['url'].endswith('/root.map.json'))
-            self.assertNotIn('logo', arm)
-            with self.assertRaisesRegex(ValueError, 'Two aarch64'):
-                publish([root / 'arm64', root / 'arm64'], 'v3', root / 'again')
+            with self.assertRaisesRegex(ValueError, 'exactly one|one aarch64'):
+                publish([root / 'arm64', root / 'arm64'], 'v2', root / 'public')
+            with self.assertRaisesRegex(ValueError, 'aarch64 only'):
+                bundle(root / 'foreign', 'armv7h')
 
 
 if __name__ == '__main__':

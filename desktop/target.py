@@ -17,8 +17,6 @@ def builder(buildenv, architecture, image=None):
         return image or 'native:' + architecture
     if image:
         return image
-    if architecture == 'armv7h':
-        raise ValueError('ARMv7 desktop builds require --builder-image with an ARMv7 Arch Linux ARM compiler')
     here = Path(__file__).resolve().parent
     image = 'localhost/omarchy-a-desktop-builder:arm64'
     buildenv.build(image, here / 'Containerfile', here, arch=podman_arch(architecture))

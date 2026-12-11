@@ -19,13 +19,11 @@ UPSTREAM_DIR = 'omarchy'
 
 
 def elf(architecture='aarch64'):
-    arm = architecture == 'armv7h'
-    data = bytearray(52 if arm else 64)
-    data[:7] = b'\x7fELF' + bytes((1 if arm else 2, 1, 1))
-    struct.pack_into('<HHI', data, 16, 3, 40 if arm else 183, 1)
-    struct.pack_into('<H', data, 40 if arm else 52, len(data))
-    if arm:
-        struct.pack_into('<I', data, 36, 0x05000400)
+    assert architecture == 'aarch64', 'this fork is aarch64 only'
+    data = bytearray(64)
+    data[:7] = b'\x7fELF' + bytes((2, 1, 1))
+    struct.pack_into('<HHI', data, 16, 3, 183, 1)
+    struct.pack_into('<H', data, 52, len(data))
     return bytes(data)
 
 

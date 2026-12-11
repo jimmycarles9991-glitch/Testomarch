@@ -28,9 +28,7 @@ Include = /etc/pacman.d/mirrorlist
 Include = /etc/pacman.d/mirrorlist
 '''
 ORCHARD = {'aarch64': ['wlroots0.20', 'labwc', 'omafox', 'omactivity', 'folio-touch', 'omaweb', 'wpewebkit', 'wgpu-native', 'omacam', 'yay', 'mesa',
-                       'libva-v4l2-request', 'libqmi'],
-           'armv7h': ['wlroots0.20', 'labwc', 'omafox', 'omactivity', 'folio-touch', 'omaweb', 'wpewebkit', 'omacam', 'yay', 'mesa', 'libqmi', 'omacalc',
-                      'omarchy-speedtest']}
+                       'libva-v4l2-request', 'libqmi']}
 
 
 def section(start, end):
@@ -45,7 +43,7 @@ def bash(script, **env):
 
 @unittest.skipUnless(shutil.which('bash') and shutil.which('awk'), 'bash and awk are required')
 class Repositories(unittest.TestCase):
-    """pacman.conf of the build and of the image: [orchard] > [omarchy] (64-bit) > Arch Linux ARM."""
+    """pacman.conf of the build and of the image: [orchard] > [omarchy] > Arch Linux ARM."""
     def configure(self, architecture, source=PACMAN_CONF):
         with tempfile.TemporaryDirectory() as tmp:
             conf = Path(tmp) / 'pacman.conf'
@@ -54,7 +52,7 @@ class Repositories(unittest.TestCase):
                           CONF=str(conf), architecture=architecture)
             return result.returncode, conf.read_text()
 
-    def test_order_on_64_bit(self):
+    def test_order(self):
         code, text = self.configure('aarch64')
         self.assertEqual(code, 0)
         self.assertEqual(re.findall(r'^\[([\w-]+)\]$', text, re.M),
@@ -64,11 +62,6 @@ class Repositories(unittest.TestCase):
                       '[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\n', text)
         # Everything else is as it was.
         self.assertEqual(text.replace(text[text.index('[orchard]'):text.index('[core]')], ''), PACMAN_CONF)
-
-    def test_armv7_has_orchard_and_no_omarchy(self):
-        code, text = self.configure('armv7h')
-        self.assertEqual(code, 0)
-        self.assertEqual(re.findall(r'^\[([\w-]+)\]$', text, re.M), ['options', 'orchard', 'core', 'extra', 'alarm'])
 
     def image(self, release, architecture='aarch64'):
         """The image's pacman.conf, as assemble-rootfs writes it for RELEASE."""
@@ -85,15 +78,14 @@ class Repositories(unittest.TestCase):
     def test_every_image_is_on_the_edge_channel(self):
         # Release images too: edge is every tablet's default.
         for release in ('dev-20261128.0312', 'preview-46147313746', '0.3.9'):
-            for architecture in ('aarch64', 'armv7h'):
-                text = self.image(release, architecture)
-                names = re.findall(r'^\[([\w-]+)\]$', text, re.M)
-                self.assertEqual(names[:3], ['options', 'orchard', 'orchard-edge'])
-                # The section omarchy-channel-set writes and removes.
-                self.assertIn('[orchard-edge]\nSigLevel = Optional TrustAll\n'
-                              'Server = https://github.com/OrchardLinux/packages/releases/download/repo-edge-$arch\n\n',
-                              text)
-                self.assertNotIn('omarchy-a-nightly', text)
+            text = self.image(release)
+            names = re.findall(r'^\[([\w-]+)\]$', text, re.M)
+            self.assertEqual(names[:3], ['options', 'orchard', 'orchard-edge'])
+            # The section omarchy-channel-set writes and removes.
+            self.assertIn('[orchard-edge]\nSigLevel = Optional TrustAll\n'
+                          'Server = https://github.com/OrchardLinux/packages/releases/download/repo-edge-$arch\n\n',
+                          text)
+            self.assertNotIn('omarchy-a-nightly', text)
 
     def test_every_image_enables_the_move_to_edge(self):
         self.assertRegex(ASSEMBLE.read_text(), r'systemctl --root="\$root" enable [^\n]*\\\n\s*omarchy-channel-edge\.service\n')
@@ -164,16 +156,6 @@ class Installation(unittest.TestCase):
         self.assertFalse([call for call in calls if re.search(r'(^| )-(R|U)', call)])
         self.assertNotIn('-U', ASSEMBLE.read_text())
 
-    def test_armv7_takes_files_omacalc_and_mesa_from_ours(self):
-        code, calls, error = self.install('armv7h')
-        self.assertEqual(code, 0, error)
-        wanted = ('base labwc wlroots0.20 omafox omactivity folio-touch omaweb wpewebkit omacam yay mesa libqmi omacalc '
-                  'omarchy-speedtest omarchy-a')
-        self.assertEqual(calls[:5], [f'download -Sy --noconfirm {wanted}', f'-S --print --print-format %r/%n {wanted}',
-                                     f'-S --noconfirm {wanted}', 'repositories', '-Dk'])
-        self.assertIn('/r/usr/lib/libgbm.so.1 /r/usr/lib/orchard/gpu-probe', calls[5])
-        self.assertNotIn('libvulkan_powervr_mesa.so', calls[5])
-
     def test_a_package_of_ours_taken_elsewhere_stops_before_anything_installs(self):
         for planned in ([name for name in ORCHARD['aarch64'] if name != 'mesa'],  # mesa would be Arch's
                         ORCHARD['aarch64'] + ['firefox'], []):
@@ -198,11 +180,10 @@ class Installation(unittest.TestCase):
         self.assertIn('repo-add -q "$build_pacman/omarchy-a-build/omarchy-a-build.db.tar.gz" '
                       '"$build_pacman/omarchy-a-build/"*.pkg.tar.zst', text)
 
-    def test_the_package_list_is_per_architecture(self):
-        for architecture, names in ORCHARD.items():
-            result = bash(section('mapfile -t orchard_packages', '# Install signed packages into a clean target')
-                          + 'echo "${orchard_packages[*]}"', architecture=architecture, project=str(PROJECT))
-            self.assertEqual(result.stdout.split(), names, result.stderr)
+    def test_the_package_list(self):
+        result = bash(section('mapfile -t orchard_packages', '# Install signed packages into a clean target')
+                      + 'echo "${orchard_packages[*]}"', architecture='aarch64', project=str(PROJECT))
+        self.assertEqual(result.stdout.split(), ORCHARD['aarch64'], result.stderr)
 
     def test_omarchy_a_from_anywhere_but_this_checkout_is_refused(self):
         # [orchard]'s omarchy-a is the last release, not this checkout; nor is anyone else's.
@@ -226,7 +207,6 @@ class Installation(unittest.TestCase):
 
     def test_an_unmet_dependency_or_another_mesa_is_refused(self):
         self.assertNotEqual(self.install('aarch64', consistent=False)[0], 0)
-        self.assertNotEqual(self.install('armv7h', consistent=False)[0], 0)
         self.assertNotEqual(self.install('aarch64', owner='mesa-aurora')[0], 0)
 
     def test_files_is_the_file_manager_of_every_board(self):

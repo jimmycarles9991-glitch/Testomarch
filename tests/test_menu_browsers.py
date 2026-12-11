@@ -59,9 +59,8 @@ class BrowserMenu(unittest.TestCase):
                 command = root / name
                 command.write_text('#!/bin/sh\n' + body + '\n')
                 command.chmod(0o755)
-            for machine, repo, expected in [('x86_64', 'no', 0), ('aarch64', 'yes', 0),
-                                             ('arm64', 'yes', 0), ('aarch64', 'no', 1),
-                                             ('armv7l', 'yes', 1)]:
+            for machine, repo, expected in [('aarch64', 'yes', 0),
+                                             ('arm64', 'yes', 0), ('aarch64', 'no', 1)]:
                 with self.subTest(machine=machine, repo=repo):
                     env = {**os.environ, 'PATH': tmp, 'MACHINE': machine, 'REPO': repo}
                     result = subprocess.run(['/bin/sh', str(gate)], env=env, timeout=5)
@@ -81,7 +80,7 @@ class BrowserMenu(unittest.TestCase):
             uname.chmod(0o755)
             yay = root / 'yay'
             env = {**os.environ, 'PATH': tmp}
-            for machine, expected in [('aarch64', 0), ('x86_64', 0), ('armv7l', 1)]:
+            for machine, expected in [('aarch64', 0), ('arm64', 0)]:
                 yay.touch(mode=0o755)
                 yay.chmod(0o755)
                 result = subprocess.run(['/bin/sh', str(gate)], env={**env, 'MACHINE': machine}, timeout=5)

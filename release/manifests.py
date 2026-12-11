@@ -1,9 +1,9 @@
 """Write the release's install manifest and the index that pins it.
 
-A release carries only its own system: the root as a block image, and on
-arm64 its logo. Everything else an install needs (kernels, modules, DTBs,
-initrd, install tools, board data, Pongo, m1n1, the 32-bit boards' loaders)
-the installer takes from the Orchard build the user chose, not from here.
+A release carries only its own system: the aarch64 root as a block image and
+its logo. Everything else an install needs (kernels, modules, DTBs,
+initrd, install tools, board data, Pongo) the installer takes from the Orchard
+build the user chose, not from here. This fork is iPad 6 Wi-Fi (j71b) only.
 """
 import hashlib
 import json
@@ -38,10 +38,8 @@ def write(output, version, root, orchard, *, architecture='aarch64'):
     validate(architecture)
     document = ('schema = 2\nkind = "orchard.install"\ndistro = "omarchy-a"\n'
                 'name = "Omarchy A"\nversion = ' + json.dumps(version) + '\n')
-    # The root's architecture, in the install schema's names: a 32-bit release
-    # lists its root under the index's main entry, and installers tell it from
-    # a 64-bit one by this field alone (without it a release counts as 64-bit).
-    document += 'architecture = ' + json.dumps('armv7' if architecture == 'armv7h' else 'aarch64') + '\n'
+    # The root's architecture, in the install schema's names.
+    document += 'architecture = ' + json.dumps('aarch64') + '\n'
     document += table('orchard', orchard)
     # The tablet user gets the password and the lock-screen PIN at install. The
     # installer waits over this boot's SSH for the session's ready record: its
@@ -53,8 +51,7 @@ def write(output, version, root, orchard, *, architecture='aarch64'):
                                           'passwordless_sudo': False})
     document += table('root', {key: value for key, value in root.items() if key != 'map'})
     document += table('root.map', root['map'])
-    if architecture == 'aarch64':   # a 32-bit release has no logo
-        document += table('logo', receipt(output / 'logo.bin'))
+    document += table('logo', receipt(output / 'logo.bin'))
     manifest = output / 'release.toml'
     with manifest.open('x') as stream:
         stream.write(document)

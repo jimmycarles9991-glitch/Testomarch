@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Stage built releases as one hosted GitHub release: every file checked against its receipt, immutable URLs.
+"""Stage the built release as one hosted GitHub release: every file checked against its receipt, immutable URLs.
 
-One --release-dir per root architecture (release/build.py's output). The
-hosted index pins the 64-bit root's manifest as [release] and the 32-bit one's
-as [releases.armv7] (orchard docs/distribution-contract.md, "Two roots in one
-release"). Every file is this repository's own: the root image, its map and
-the logo. A file name the second root shares for a different file gets the
-architecture added (release-armv7.toml, root-armv7.blocks.zst).
+One --release-dir: the aarch64 root's output (release/build.py). This fork
+targets one device (iPad 6 Wi-Fi, j71b, apple-16k), so a hosted release has
+the one root, pinned as [release] in the hosted index. Every file is this
+repository's own: the root image, its map and the logo.
 """
 import argparse
 import hashlib
@@ -22,8 +20,6 @@ from release.manifests import sha
 
 DISTRO = 'omarchy-a'
 BASE = 'https://github.com/OrchardLinux/' + DISTRO + '/releases/download/'
-# Root architecture (build-receipt.json) -> its key under [releases] in the hosted index.
-INDEX_KEYS = {'aarch64': None, 'armv7h': 'armv7'}
 
 
 def toml(document, prefix=()):
@@ -56,45 +52,34 @@ def receipts(manifest):
         yield manifest['root']['map']
 
 
-def hosted_name(name, suffix, hosted, digest):
-    if name in hosted and hosted[name] != digest:
-        stem, dot, rest = name.partition('.')
-        name = f'{stem}-{suffix}{dot}{rest}'
-        if name in hosted and hosted[name] != digest:
-            raise ValueError('Conflicting release artifact names')
-    hosted[name] = digest
-    return name
-
-
 def publish(directories, tag, output):
-    """Stage the release DIRECTORIES (one per root architecture) as one hosted release in OUTPUT."""
+    """Stage the aarch64 release DIRECTORY as one hosted release in OUTPUT."""
+    directories = list(directories)
+    if len(directories) != 1:
+        raise ValueError('This fork publishes one aarch64 release directory '
+                         '(iPad 6 Wi-Fi, j71b); name exactly one')
     if tag in ('latest', 'main', 'master') or not re.fullmatch(r'v?[A-Za-z0-9][A-Za-z0-9._-]*', tag):
         raise ValueError('Invalid release tag')
     output = Path(output)
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    roots = {}
-    for directory in map(Path, directories):
-        index_path = directory / 'index.toml'
-        if index_path.is_symlink():
-            raise ValueError('Linked index refused')
-        index = tomllib.loads(index_path.read_text())
-        if index.get('schema') != 2 or index.get('kind') != 'orchard.index' or index.get('distro') != DISTRO:
-            raise ValueError('Expected an Omarchy A release index')
-        source = local_asset(directory, index['release'])
-        manifest = tomllib.loads(source.read_text())
-        if manifest.get('kind') != 'orchard.install' or manifest.get('distro') != DISTRO:
-            raise ValueError('Manifest does not match its index')
-        architecture = json.loads((directory / 'build-receipt.json').read_text()).get('architecture')
-        if architecture not in INDEX_KEYS:
-            raise ValueError(f'{directory}: unknown root architecture {architecture!r}')
-        if architecture in roots:
-            raise ValueError(f'Two {architecture} releases; a release has one root per architecture')
-        roots[architecture] = (directory, source, manifest)
-    if not roots:
-        raise ValueError('Name at least one release directory')
-    if len(roots) > 1 and 'aarch64' not in roots:
-        raise ValueError('A release of several roots has a 64-bit one')
+    directory = Path(directories[0])
+    index_path = directory / 'index.toml'
+    if index_path.is_symlink():
+        raise ValueError('Linked index refused')
+    index = tomllib.loads(index_path.read_text())
+    if index.get('schema') != 2 or index.get('kind') != 'orchard.index' or index.get('distro') != DISTRO:
+        raise ValueError('Expected an Omarchy A release index')
+    source = local_asset(directory, index['release'])
+    manifest = tomllib.loads(source.read_text())
+    if manifest.get('kind') != 'orchard.install' or manifest.get('distro') != DISTRO:
+        raise ValueError('Manifest does not match its index')
+    architecture = json.loads((directory / 'build-receipt.json').read_text()).get('architecture')
+    if architecture != 'aarch64':
+        raise ValueError(f'{directory}: this fork publishes only the aarch64 root, '
+                         f'not {architecture!r}')
+    if manifest.get('architecture') != 'aarch64':
+        raise ValueError('Manifest does not name the aarch64 root')
     base = BASE + tag
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.publish-', dir=output.parent) as temporary:
@@ -102,31 +87,29 @@ def publish(directories, tag, output):
         stage.mkdir()
         hosted_index = {'schema': 2, 'kind': 'orchard.index', 'distro': DISTRO}
         hosted = {'index.toml': None}
-        # The 64-bit root first: its files keep their names.
-        for architecture in sorted(roots, key=lambda name: name != 'aarch64'):
-            directory, source, manifest = roots[architecture]
-            suffix = INDEX_KEYS[architecture] or architecture
-            for receipt in list(receipts(manifest)):
-                artifact = local_asset(directory, receipt)
-                name = hosted_name(artifact.name, suffix, hosted, receipt['sha256'])
-                target = stage / name
-                if not target.exists():
-                    try:
-                        os.link(artifact, target)
-                    except OSError:
-                        shutil.copyfile(artifact, target)
-                del receipt['file']
-                receipt['url'] = base + '/' + name
-            text = toml(manifest)
-            name = hosted_name(source.name, suffix, hosted, hashlib.sha256(text.encode()).hexdigest())
+        for receipt in list(receipts(manifest)):
+            artifact = local_asset(directory, receipt)
+            name = artifact.name
+            if name in hosted and hosted[name] != receipt['sha256']:
+                raise ValueError('Conflicting release artifact names')
+            hosted[name] = receipt['sha256']
             target = stage / name
-            with target.open('x') as stream:
-                stream.write(text)
-            pinned = {'url': base + '/' + name, 'bytes': target.stat().st_size, 'sha256': sha(target)}
-            if INDEX_KEYS[architecture] is None or len(roots) == 1:
-                hosted_index['release'] = pinned
-            else:
-                hosted_index.setdefault('releases', {})[INDEX_KEYS[architecture]] = pinned
+            if not target.exists():
+                try:
+                    os.link(artifact, target)
+                except OSError:
+                    shutil.copyfile(artifact, target)
+            del receipt['file']
+            receipt['url'] = base + '/' + name
+        text = toml(manifest)
+        name = source.name
+        if name in hosted and hosted[name] != hashlib.sha256(text.encode()).hexdigest():
+            raise ValueError('Conflicting release artifact names')
+        target = stage / name
+        with target.open('x') as stream:
+            stream.write(text)
+        hosted_index['release'] = {'url': base + '/' + name, 'bytes': target.stat().st_size,
+                                   'sha256': sha(target)}
         (stage / 'index.toml').write_text(toml(hosted_index))
         stage.rename(output)
     return output / 'index.toml'
@@ -135,7 +118,7 @@ def publish(directories, tag, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--release-dir', required=True, type=Path, action='append',
-                        help='a built release; repeat with one per root architecture (aarch64, armv7h)')
+                        help='the built aarch64 release directory (exactly one)')
     parser.add_argument('--tag', required=True, help='immutable GitHub release tag, not latest')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()

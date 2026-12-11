@@ -19,13 +19,12 @@ while (($#)); do
   esac
 done
 if [[ -z "$output" || -z "$release" || ! -f "$package/package.json" || -e "$output" ]]; then
-  echo 'Usage: ./system/build-rootfs --output DIRECTORY --package DIRECTORY --release NAME [--architecture aarch64|armv7h] [--builder-image IMAGE] [--local-packages DIRECTORY]' >&2
+  echo 'Usage: ./system/build-rootfs --output DIRECTORY --package DIRECTORY --release NAME [--architecture aarch64] [--builder-image IMAGE] [--local-packages DIRECTORY]' >&2
   exit 2
 fi
 case "$architecture" in
   aarch64) expected_machine=aarch64; container_args=(--arch arm64);;
-  armv7h) expected_machine=armv7l; container_args=(--platform linux/arm/v7);;
-  *) echo "Unsupported userspace architecture: $architecture" >&2; exit 2;;
+  *) echo "Unsupported userspace architecture: $architecture (aarch64 only: iPad 6 Wi-Fi, j71b)" >&2; exit 2;;
 esac
 podman=$(command -v podman || true)
 if [[ ${ORCHARD_BUILD_NATIVE:-0} != 1 ]]; then
@@ -63,7 +62,6 @@ if [[ ${ORCHARD_BUILD_NATIVE:-0} == 1 ]]; then
   cp "$native_work/rootfs.tar.gz" "$native_work/rootfs.tar.gz.json" "$native_work/packages.lock" "$stage/"
 else
   if [[ -z "$builder_image" ]]; then
-    [[ "$architecture" == aarch64 ]] || { echo 'ARMv7 builds require --builder-image with an ARMv7 Arch Linux ARM environment, or ORCHARD_BUILD_NATIVE=1 on ARMv7' >&2; exit 1; }
     builder_image=localhost/omarchy-a-arch-builder:latest
     "$podman" build -f "$here/Containerfile" -t "$builder_image" "$here"
   fi

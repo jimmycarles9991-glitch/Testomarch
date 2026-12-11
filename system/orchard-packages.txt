@@ -3,36 +3,30 @@
 # package: wlroots with fast rotated software compositing, Labwc with the tablet
 # patches, Omafox, Omactivity (the touch task manager), Files, upstream
 # Omarchy's file manager (Folio) with the touch mode OrchardLinux/folio adds,
-# Omaweb (a very light browser for the boards Firefox is too heavy for; Firefox
-# stays the default browser), Camera (omacam, the camera app from
-# OrchardLinux/camera), and yay, the AUR helper upstream Omarchy installs (the
-# omarchy-a package depends on it; upstream publishes it for 64-bit only,
-# [orchard] for every board).
+# Omaweb (a very light browser beside Firefox), Camera (omacam, the camera app
+# from OrchardLinux/camera), and yay, the AUR helper upstream Omarchy installs
+# (the omarchy-a package depends on it; upstream publishes it for 64-bit only,
+# [orchard] has it too).
 # With a packages checkout (orchard build --packages), tools/build.py builds those
 # of them whose recipe there is not the published one.
 #
-# NAME [ARCHITECTURE...]: a name followed by architectures is only theirs.
+# This fork is aarch64 only (iPad 6 Wi-Fi, j71b); every name below is unconditional.
 wlroots0.20
 labwc
 omafox
 omactivity
 folio-touch
 omaweb
-# Omaweb's engine: Orchard's own WPE WebKit, and on 64-bit boards the WebGPU
-# implementation it uses (wgpu-native), both built in the Orchard repository.
+# Omaweb's engine: Orchard's own WPE WebKit, and the WebGPU implementation it
+# uses (wgpu-native), both built in the Orchard repository.
 wpewebkit
-wgpu-native aarch64
+wgpu-native
 omacam
 yay
-# Mesa from OrchardLinux's fork in the place of Arch's, with the login's GPU probe: on 64-bit
-# boards OpenGL through Zink or in software and the PowerVR GPU's Vulkan driver, on 32-bit boards
-# the SGX543's OpenGL ES 2 driver and software OpenGL. 64-bit boards also take the VA-API bridge to
-# the hardware video decoders. The GPU parts and the bridge sit unused on a board without that hardware.
+# Mesa from OrchardLinux's fork in the place of Arch's, with the login's GPU
+# probe: the A10's PowerVR GPU through Zink (OpenGL) and its Vulkan driver,
+# software OpenGL as the fallback, and the VA-API bridge to the hardware
+# video decoder.
 mesa
-libva-v4l2-request aarch64
+libva-v4l2-request
 libqmi
-# Omacalc: upstream Omarchy publishes it for aarch64 only; the Orchard repository has ARMv7's.
-omacalc armv7h
-# The Network Speed Test's client (/usr/lib/omarchy/speedtest), which ARMv7's omarchy-a
-# depends on: upstream Omarchy publishes it for aarch64 only; the Orchard repository has ARMv7's.
-omarchy-speedtest armv7h

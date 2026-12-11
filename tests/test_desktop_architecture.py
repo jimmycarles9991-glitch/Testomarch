@@ -1,6 +1,5 @@
-"""The builder the image's omarchy-a package is made in."""
+"""The builder the image's omarchy-a package is made in (aarch64 only)."""
 from pathlib import Path
-import struct
 import sys
 import unittest
 from unittest.mock import patch
@@ -8,16 +7,6 @@ from unittest.mock import patch
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT / 'desktop'))
 from target import builder
-
-
-def elf(architecture):
-    data = bytearray(64)
-    data[:7] = b'\x7fELF' + bytes((1 if architecture == 'armv7h' else 2, 1, 1))
-    struct.pack_into('<HHI', data, 16, 3, 40 if architecture == 'armv7h' else 183, 1)
-    struct.pack_into('<H', data, 40 if architecture == 'armv7h' else 52, 52 if architecture == 'armv7h' else 64)
-    if architecture == 'armv7h':
-        struct.pack_into('<I', data, 36, 0x05000400)
-    return bytes(data)
 
 
 class FakeBuildenv:
@@ -34,16 +23,14 @@ class FakeBuildenv:
 
 class DesktopArchitecture(unittest.TestCase):
     def test_native_builder_rejects_wrong_machine(self):
-        with patch('target.platform.machine', return_value='aarch64'):
+        with patch('target.platform.machine', return_value='x86_64'):
             with self.assertRaisesRegex(ValueError, 'architecture differs'):
-                builder(FakeBuildenv(True), 'armv7h')
+                builder(FakeBuildenv(True), 'aarch64')
 
-    def test_armv7_container_requires_an_explicit_target_builder(self):
+    def test_other_architectures_are_not_supported_here(self):
         environment = FakeBuildenv()
-        with self.assertRaisesRegex(ValueError, '--builder-image'):
+        with self.assertRaisesRegex(ValueError, 'aarch64 only'):
             builder(environment, 'armv7h')
-        self.assertEqual(environment.calls, [])
-        self.assertEqual(builder(environment, 'armv7h', 'compiler:armv7'), 'compiler:armv7')
         self.assertEqual(environment.calls, [])
 
     def test_default_aarch64_builder_keeps_pinned_recipe(self):

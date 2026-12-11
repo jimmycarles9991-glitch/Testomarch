@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Produce one release of one architecture: the root as a block image, its logo, and the manifest naming them.
+"""Produce the one release: the aarch64 root as a block image, its logo, and the manifest naming them.
 
 The root image holds no kernel. The installer takes the kernel, modules, DTBs,
 initrd, install tools, board data and loaders from the Orchard build the user
 chose and writes the platform layer into the root (orchard
-docs/boot-contract.md). A release has one root: aarch64 for orchard's arm64
-platforms, armv7h for its 32-bit ones (a release of its own).
+docs/boot-contract.md). This fork builds only for apple-16k (iPad 6 Wi-Fi,
+j71b): one aarch64 root, with its logo.
 """
 import argparse
 import json
@@ -17,7 +17,7 @@ from release import snapshot
 from release.architecture import platform_arch, validate
 from release.manifests import write as write_manifests
 
-ARCHITECTURES = ('aarch64', 'armv7h')
+ARCHITECTURES = ('aarch64',)
 
 
 def main():
@@ -54,8 +54,7 @@ def main():
                              splash=args.splash, architecture=args.architecture)
     snapshot.command(args.orchard, 'orchard.image.root_image', args.output / 'rootfs.tar.zst', '--output', args.output)
     root = json.loads((args.output / 'root-image.json').read_text())
-    if args.architecture == 'aarch64':   # a 32-bit release has no logo
-        shutil.copyfile(args.logo, args.output / 'logo.bin')
+    shutil.copyfile(args.logo, args.output / 'logo.bin')
     published = write_manifests(args.output, args.release, root, revision, architecture=args.architecture)
     # Assembly provenance is separate from the public installation contract.
     receipt = {'schema': 3, 'release': args.release, 'architecture': args.architecture, 'orchard': revision,
