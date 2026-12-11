@@ -157,6 +157,7 @@ if [[ ${avail_gb:-0} -lt 25 ]]; then
 fi
 echo "free before build: ${avail_gb}G"
 
+if [[ ${ANDROID_SKIP_PREP:-0} != 1 ]]; then
 # BoardConfig refuses to parse without linux-apfs-rw present, and
 # breakfast's lunch parses it: clone + adapt it before breakfast, not after.
 if [[ ! -d kernel/apple/HoolockLinux-modules/linux-apfs-rw ]]; then
@@ -324,6 +325,28 @@ if [[ -z ${TARGET_KERNEL_CLANG_PATH:-} ]]; then
   export TARGET_KERNEL_CLANG_PATH
 fi
 log "TARGET_KERNEL_CLANG_PATH=$TARGET_KERNEL_CLANG_PATH"
+else
+  if [[ -z ${TARGET_KERNEL_CLANG_PATH:-} ]]; then
+    clang_bin=$(ls -d prebuilts/clang/host/linux-x86/*/bin/clang 2>/dev/null | sort | tail -n 1 || true)
+    [[ -n $clang_bin ]] && export TARGET_KERNEL_CLANG_PATH=$(dirname "$(dirname "$clang_bin")")
+  fi
+  echo "ANDROID_SKIP_PREP=1: skipping prep (breakfast/repopick/kernel/m1n1), assuming $WORK tree is prepared"
+fi
+
+# vendor/mainline's generic_init depends on //external/zstd:libzstd, which
+# upstream's visibility list does not include: soong analysis fails on it.
+# Add the entry idempotently.
+if ! grep -q "vendor/mainline/services/generic_init" external/zstd/Android.bp 2>/dev/null; then
+  python3 - <<'PY'
+import pathlib
+p = pathlib.Path("external/zstd/Android.bp")
+t = p.read_text()
+anchor = '"//test/pts:__subpackages__",\n'
+assert anchor in t, "zstd visibility anchor not found"
+p.write_text(t.replace(anchor, anchor + '        "//vendor/mainline/services/generic_init:__subpackages__",\n', 1))
+print("added generic_init to //external/zstd visibility")
+PY
+fi
 
 log "building snowcastle ($SNOWCASTLE_PARTITION_SCHEME)"
 set +u
