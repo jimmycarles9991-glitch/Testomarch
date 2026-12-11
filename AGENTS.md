@@ -1,5 +1,17 @@
 # Notes for coding agents
 
+## This fork: one device (j71b), on purpose
+
+This tree is a fork stripped to a single device: the **iPad 6 (Wi-Fi),
+board j71b** (A10, `apple-16k`, aarch64). Every other board and the whole
+32-bit platform were removed deliberately — there is no ARMv7 build, no
+other-board audio/display/GPU configuration, and no multi-board panel
+table. Do not re-add other devices or opt-outs for them; the reason is
+written here: the fork's owner wants one target tree, currently as the base
+for trying Android on the iPad 6 instead of Omarchy. `platform_arch`
+rejects every platform but `apple-16k`, and `orchard.local.toml` should pin
+`platform = "apple-16k"` and `device = "j71b"` (see README.md).
+
 ## Read orchard's AGENTS.md first
 
 Every agent working in any OrchardLinux repository reads OrchardLinux/orchard's
@@ -23,10 +35,10 @@ that needs what a Mac lacks (a Linux-only tool) skips with its reason.
 
 ## Everything benefits every device
 
-**Every change benefits every device it can.** A desktop, audio, power or
-input change applies to every board that has the hardware, not only the one
-you tested on. Key it on what the device has (a driver, a sensor, a property
-it reports), not on a board name.
+**Key changes on what the hardware reports.** Within this fork's one board
+(j71b), a desktop, audio, power or input change applies wherever the hardware
+it needs is present. Key it on what the device has (a driver, a sensor, a
+property it reports), not on a board name.
 
 **Every opt-in or opt-out needs a very good reason, written next to it:** the
 hardware is absent, or there is evidence that it breaks that board.

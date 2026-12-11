@@ -2,13 +2,12 @@
 
 Build and validate a coherent local release using [BUILD.md](../BUILD.md). A
 release is Omarchy A's own system and nothing else: the root as a block image,
-its map and (arm64) its logo. The installer takes everything else (kernels,
-modules, DTBs, initrd, install tools, board data, Pongo, m1n1, the 32-bit
-boards' loaders) from the Orchard build the user chooses, a dev build or a
-release. The arm64 and the 32-bit (armv7h) release are two releases of the
-same shape; the 32-bit one is not published by the workflow below yet.
-`release.publish` takes one `--release-dir` per root and pins the 32-bit one
-as `[releases.armv7]` in the hosted index.
+its map and its logo. The installer takes everything else (kernels,
+modules, DTBs, initrd, install tools, board data, Pongo) from the Orchard
+build the user chooses, a dev build or a release. This fork builds one
+release, for one device: the iPad 6 (Wi-Fi, j71b) on apple-16k, aarch64.
+`release.publish` takes exactly one `--release-dir` (that root) and pins it
+as `[release]` in the hosted index.
 
 ## Releases
 
@@ -71,7 +70,7 @@ Every public release carries its `install.sh`: tools' `distribution-install.sh` 
 Before announcing a release:
 
 - Resolve its hosted index with `orchard resolve https://github.com/OrchardLinux/omarchy-a/releases/latest/download/index.toml` from a clean host environment.
-- Test installation and `orchard launch` after a cold restart on supported hardware; do not infer device qualification from unit tests or container checks.
+- Test installation and `orchard launch` after a cold restart on the iPad 6 (j71b); do not infer device qualification from unit tests or container checks.
 - Confirm the published root comes from the audited build and retain their build receipts, source pins, licenses and corresponding source/build inputs.
 
 ## Updates

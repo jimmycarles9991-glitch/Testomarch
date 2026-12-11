@@ -1,18 +1,16 @@
 # Omarchy A
 
-The full [Omarchy](https://omarchy.org/) desktop for Apple A-series iPads, iPhones and iPods. Built on Arch Linux ARM, with Omarchy's look and feel reworked for touch.
+The full [Omarchy](https://omarchy.org/) desktop for one tablet: the **iPad 6 (Wi-Fi)**, board `j71b` (A10, `apple-16k`). Built on Arch Linux ARM, with Omarchy's look and feel reworked for touch.
+
+This is a fork of OrchardLinux/omarchy-a stripped to that single device (see AGENTS.md). It is also being used as the base tree for trying Android on the same tablet instead of Omarchy; the Omarchy desktop here is unchanged apart from the device strip.
 
 <!-- supported:start -->
 
-**For the whole Apple A-series platform, A5 to A13.** Installs confirmed on A7, A8, A8X, A9, A9X, A10, A10X, A11 and A12.
-
-**Installed and running on** the iPad Air, iPad mini 2, iPad mini 3, iPhone 5s, iPad mini 4, iPhone 6, iPhone 6 Plus, iPod touch 6, iPad Air 2, iPad 5, iPhone 6s, iPhone 6s Plus, iPad Pro 9.7-inch, iPad 6, iPad 7, iPhone 7, iPhone 7 Plus, iPad Pro (10.5-inch), iPad Pro 2 (12.9-inch), iPhone 8, iPhone 8 Plus, iPhone X, iPad 8, iPhone XR, iPhone XS and iPhone XS Max.
-
-**Fully GPU-accelerated desktop on** the iPad mini 4, iPhone 6, iPod touch 6, iPad 5, iPhone 6s, iPhone 6s Plus, iPhone SE, iPad 6, iPad 7, iPhone 7, iPad Pro (10.5-inch), iPad Pro 2 (12.9-inch), iPhone XR and iPhone XS Max.
+**For the iPad 6 (Wi-Fi) only** (`j71b`, iPad7,5, A10). Fully GPU-accelerated desktop.
 
 <!-- supported:end -->
 
-Every device and feature: [Does my device work?](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md#does-my-device-work)
+Every feature of this board: [iPad 6 (Wi-Fi) in orchard's compatibility table](https://github.com/OrchardLinux/orchard/blob/main/docs/devices/j71b.md). Hardware support (kernel, boot, firmware) lives in [orchard](https://github.com/OrchardLinux/orchard); this repository is the distribution for that one board.
 
 ## Install
 
@@ -22,7 +20,7 @@ As with installing any system, back up anything on the device you want to keep. 
 curl -fsSL https://github.com/OrchardLinux/omarchy-a/releases/latest/download/install.sh | sh
 ```
 
-**Orchard** opens with Omarchy A chosen and guides you through the rest. Apple's USB-C to Lightning cable isn't supported; use any other USB-C to Lightning cable or a USB-A to Lightning cable. It works with these [devices](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md).
+**Orchard** opens with Omarchy A chosen and guides you through the rest. Apple's USB-C to Lightning cable isn't supported; use any other USB-C to Lightning cable or a USB-A to Lightning cable. It works with the iPad 6 (Wi-Fi) only in this fork; upstream orchard supports the wider list in its [compatibility table](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md).
 
 For the terminal instead, add `-s -- --cli` to the command.
 
@@ -67,9 +65,14 @@ is `--packages DIR`. A gitignored `orchard.local.toml` may hold your board and
 that choice:
 
 ```toml
+platform = "apple-16k"
 device = "j71b"
 # packages = "../somewhere/packages"   # another checkout; false: published packages only
 ```
+
+This fork builds only for that platform and board: `tools/build.py` accepts
+`--platform apple-16k` (or `all`, which then matches only it) and rejects
+every other platform, and there is no second userspace architecture.
 
 `orchard.toml` (its `[release]` table) makes this checkout an orchard distribution:
 

@@ -71,7 +71,7 @@ fi
 export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 
 # Upstream starts every collector at once. Each is a Python process, and on a
-# device with under 2 GB (the iPhone has 1) some 25 starting together leave it
+# device with 2 GB some 25 starting together leave it
 # next to no memory, so there they run two at a time. Elsewhere, as upstream.
 max_jobs=$(awk '/^MemTotal:/ { print ($2 < 2 * 1024 * 1024) ? 2 : 0 }' /proc/meminfo 2>/dev/null)
 max_jobs=${OMARCHY_AGENT_USAGE_JOBS:-${max_jobs:-0}}

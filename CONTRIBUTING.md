@@ -1,18 +1,17 @@
 # Contributing
 
-This repository holds the Omarchy A desktop, its root filesystem and its release.
-Hardware support, kernel and driver work, firmware recipes and the `orchard` tool
-belong in [orchard](https://github.com/OrchardLinux/orchard); bringing up a new
-device follows its
-[bring-up guide](https://github.com/OrchardLinux/orchard/blob/main/docs/device-bring-up.md)
-and needs no distribution.
+This fork holds the Omarchy A desktop, its root filesystem and its release for
+one tablet: the iPad 6 (Wi-Fi, j71b). Other boards were removed deliberately
+(see AGENTS.md); do not add devices back. Hardware support, kernel and driver
+work, firmware recipes and the `orchard` tool belong in
+[orchard](https://github.com/OrchardLinux/orchard).
 
 ## Everything benefits every device
 
-**Every change benefits every device it can.** A desktop, audio, power or
-input change applies to every board that has the hardware, not only the one
-you tested on. Key it on what the device has (a driver, a sensor, a property
-it reports), not on a board name.
+**Key changes on what the hardware reports, not on a board name.** A desktop,
+audio, power or input change for the iPad 6 applies wherever the hardware it
+needs is present; describe it by its driver, sensor or reported property, so
+it does not silently assume more (or less) than this board has.
 
 **Every opt-in or opt-out needs a very good reason, written next to it:** the
 hardware is absent, or there is evidence that it breaks that board.
@@ -51,7 +50,8 @@ orchard --version
 Install the `orchard` command first (the install line is in the README). `orchard`
 builds from orchard's newest dev build here; your own orchard checkout runs with its
 `bin/orchard`, and
-`orchard.local.toml` (never committed) can name your board. See [BUILD.md](BUILD.md) for compiler and container
+`orchard.local.toml` (never committed) pins `platform = "apple-16k"` and
+`device = "j71b"`. See [BUILD.md](BUILD.md) for compiler and container
 dependencies.
 
 ## Work that spans both

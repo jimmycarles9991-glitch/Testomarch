@@ -39,16 +39,16 @@ The installer writes two partitions next to iPadOS: a boot partition and the Oma
 
 ## What a release contains
 
-A release is the Omarchy A system alone, the same for every device:
+A release is the Omarchy A system for the iPad 6 (Wi-Fi, j71b) alone:
 
 | Artifact | Purpose |
 | --- | --- |
-| `index.toml` | Pins the release's installation manifest by size and SHA-256 (and a 32-bit root's as `[releases.armv7]`). |
+| `index.toml` | Pins the release's installation manifest by size and SHA-256. |
 | `release.toml` | Names the release, how the installer sets up its account, and the root image, its map and the logo, each with its size and SHA-256. |
 | `root.blocks.zst`, `root.map.json` | The persistent Omarchy A filesystem as the block image the installer writes: Arch userspace, desktop, applications and configuration. |
-| `logo.bin` | The Omarchy mark shown while the tablet starts (arm64). |
+| `logo.bin` | The Omarchy mark shown while the tablet starts. |
 
-The root carries no kernel. Everything else an install needs comes from the Orchard build the user chooses: Pongo, m1n1 and the 32-bit boards' loaders, the install tools, board data, and orchard's platform layer (kernel, initrd, every board's device tree and the modules). The layer for the device's platform goes into the root at install time (`/usr/lib/modules/<version>/`), and the installer writes the boot entry from it.
+The root carries no kernel. Everything else an install needs comes from the Orchard build the user chooses: Pongo, the install tools, board data, and orchard's platform layer (kernel, initrd, this board's device tree and the modules). The layer for the device's platform goes into the root at install time (`/usr/lib/modules/<version>/`), and the installer writes the boot entry from it.
 
 Local manifests can reference files beside them. Hosted releases use explicit HTTPS artifact URLs. The CLI handles acquisition and verification in either case. Hashes establish consistency with the selected metadata, not publisher authenticity on their own.
 
@@ -97,7 +97,7 @@ Put the device in DFU mode and run `orchard launch`. m1n1 reads the boot entries
 
 ## Why these boundaries matter
 
-- **New hardware does not require a new user workflow.** A port supplies its kernel, device tree, firmware recipe and device description; the recovery and the install script are the same for every device.
+- **The boot and install workflow is orchard's.** This fork supplies only the system for the iPad 6 (j71b); its kernel, device tree and firmware recipe come from the orchard build the user chooses, and the recovery and install script are the same whatever the system.
 - **Desktop changes do not belong in the boot transport.** Omarchy A can evolve its shell, applications, and system policy without touching USB upload or storage safety logic.
 - **The kernel is orchard's, the rest is an ordinary Arch system.** Kernel updates come from orchard as a new platform layer; packages update through pacman. Omarchy A's own files are a package too (`omarchy-a`, each release published in `[orchard]`), so `omarchy-update` or `pacman -Syu` updates the desktop like everything else ([BUILD.md](../BUILD.md#packages)).
 - **Private inputs remain separate from public releases.** The same published artifacts can be used while preparing the device-specific firmware locally.

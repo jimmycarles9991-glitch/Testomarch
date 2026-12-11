@@ -1,6 +1,6 @@
 # Installed system
 
-One root image for every platform. orchard's platform layer (kernel, DTBs,
+One aarch64 root image for apple-16k (the iPad 6 Wi-Fi, j71b), the one platform this fork builds for. Orchard's platform layer (kernel, DTBs,
 modules and orchard's hardware defaults under `/usr/lib`) goes next to it at
 install time. This directory is Omarchy A's policy only.
 

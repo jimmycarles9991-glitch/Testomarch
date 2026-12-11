@@ -231,8 +231,8 @@
   // opens Firefox and Foot directly and has no switch for them yet.
   "setup.default.browser": {"icon":"","label":"Browser","title":"Default Browser","when":"omarchy-cmd-present omarchy-default-browser"},
   "setup.default.browser.chromium": {"icon":"","label":"Chromium","checked":"[[ \"$(omarchy-default-browser)\" == \"chromium\" ]]","action":"omarchy-default-browser chromium"},
-  // Orchard: missing browsers are installed. Chrome comes from the [omarchy] repository (aarch64 and x86_64; armv7 has none);
-  // Brave, Brave Origin and Zen come from [omarchy] too, through yay (a dependency of omarchy-a on aarch64).
+  // Orchard: missing browsers are installed. Chrome comes from the [omarchy] repository on aarch64;
+  // Brave, Brave Origin and Zen come from [omarchy] too, through yay (a dependency of omarchy-a).
   "setup.default.browser.chrome": {"icon":"󰊯","label":"Chrome","when":"omarchy-cmd-present google-chrome-stable || omarchy-browser-chrome-available","checked":"[[ \"$(omarchy-default-browser)\" == \"chrome\" ]]","action":"omarchy-default-browser chrome"},
   "setup.default.browser.brave": {"icon":"󰖟","label":"Brave","when":"omarchy-cmd-present brave || omarchy-browser-yay-available","checked":"[[ \"$(omarchy-default-browser)\" == \"brave\" ]]","action":"omarchy-default-browser brave"},
   "setup.default.browser.brave-origin": {"icon":"󰖟","label":"Brave Origin","when":"omarchy-cmd-present brave-origin || omarchy-browser-yay-available","checked":"[[ \"$(omarchy-default-browser)\" == \"brave-origin\" ]]","action":"omarchy-default-browser brave-origin"},
@@ -320,7 +320,7 @@
   "install.aur": {"icon":"󰣇","label":"AUR","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-aur-install"},
   "install.preinstalls": {"icon":"󰏓","label":"Preinstalls","disabled":"[[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-preinstalls"},
   "install.browser.chromium": {"icon":"","label":"Chromium","disabled":"omarchy-pkg-present chromium","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chromium'"},
-  // Orchard: Chrome needs [omarchy] (not on armv7); Brave, Brave Origin and Zen need yay and [omarchy] (aarch64, x86_64).
+  // Orchard: Chrome needs [omarchy]; Brave, Brave Origin and Zen need yay and [omarchy].
   "install.browser.chrome": {"icon":"","label":"Chrome","when":"omarchy-browser-chrome-available","disabled":"omarchy-pkg-present google-chrome","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser chrome'"},
   "install.browser.edge": {"icon":"󰇩","label":"Edge","when":"omarchy-hw-x86 && omarchy-cmd-present yay","disabled":"omarchy-pkg-present microsoft-edge-stable-bin","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser edge'"},
   "install.browser.brave": {"icon":"","label":"Brave","when":"omarchy-browser-yay-available","disabled":"omarchy-pkg-present brave-bin","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-install-browser brave'"},

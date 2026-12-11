@@ -27,7 +27,7 @@ export MALLOC_CONF=${MALLOC_CONF:-narenas:1,tcache:false,dirty_decay_ms:0,muzzy_
 
 # The shell draws its own theme (Commons.Color/Style), so it starts without
 # the GTK3 Qt platform theme: no GTK3, GLib, Cairo or Pango in the process and
-# no portal settings queries, about 20 MiB less (iPhone 6). Apps keep it: they
+# no portal settings queries, about 20 MiB less on this tablet. Apps keep it: they
 # take QT_QPA_PLATFORMTHEME from the user manager. Without that theme Qt no
 # longer learns the icon theme from GTK's settings, so the shell is told it
 # (QS_ICON_THEME): the one GNOME's settings name, Adwaita for every theme

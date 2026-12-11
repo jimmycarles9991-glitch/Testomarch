@@ -4,7 +4,7 @@
 of the screen, the lock request and sleep. Its state machine, the `Machine`
 class, has no I/O and no clocks; `tests/test_powerd.py` walks every reachable
 state with every input and checks the invariants below. Whether a board may
-suspend at all is not decided here or by device data: every board may (see
+suspend at all is not decided here or by device data: this board may (see
 orchard `docs/bring-up/suspend.md`); this model decides when.
 
 ## Requirements

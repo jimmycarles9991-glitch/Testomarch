@@ -50,8 +50,8 @@ builds a release into `out/releases/VERSION` (default `dev-DATE-TIME`) through
 `out/components/NAME/KEY/`, keyed by its files, and rebuilt only when they
 change; the release is assembled and audited every time. `orchard run` starts
 the selected kernel on the attached device and `orchard install` installs the
-release. `orchard build --platform apple-armv7` builds the 32-bit (armv7h)
-release instead. With a checkout of the Orchard package repository
+release. This fork builds only for `--platform apple-16k` (the iPad 6 Wi-Fi,
+j71b); pin it in `orchard.local.toml` (see README.md). With a checkout of the Orchard package repository
 (`orchard build --packages DIR`, `packages` in `orchard.local.toml`, or
 `ORCHARD_PACKAGES` / `tools/build.py --packages DIR` without orchard), the image's
 packages from `system/orchard-packages.txt` whose recipe there is not the published one
@@ -88,7 +88,7 @@ Python 3.11.
 - `system/build-rootfs --package DIR`: signed Arch Linux ARM base and package receipt; see [system/README.md](system/README.md). It installs `omarchy-a` and, as its dependencies, the platform's packages from the Orchard package repository.
 - orchard supplies the static BusyBox and dropbear the root carries for SSH and the USB network (its `tools` part, `orchard.toml`'s only input); see [orchard's build instructions](https://github.com/OrchardLinux/orchard/blob/main/BUILD.md). Kernels, DTBs, modules and the platform layer are not part of a release: the installer takes them from the Orchard build the user chooses.
 - `python boot/build-artwork --output DIR`: the Omarchy mark: `splash` (480 px, painted for an installed boot entry) and `logo.bin` (256 and 128 px).
-- No loader is built or named here: Pongo, m1n1 and the 32-bit boards' loaders come from the chosen Orchard at install time.
+- No loader is built or named here: Pongo comes from the chosen Orchard at install time.
 
 Retain each component's receipt. Do not change hardware activation or timing as part of presentation changes.
 
@@ -137,8 +137,8 @@ release tags.
 The image's pacman takes a package from the first repository that lists it, in
 this order, during the build and on the installed tablet (`/etc/pacman.conf`):
 
-1. `[orchard]`, the [Orchard package repository](https://github.com/OrchardLinux/packages), built once for every Orchard distribution: `mesa` (the OrchardLinux fork with the GPU driver; 64-bit), `wlroots0.20`, `labwc` (with the tablet patches), `libva-v4l2-request` (64-bit), `omafox`, `omactivity`, `folio-touch` (Files, the file manager of every board), `yay` (the AUR helper upstream Omarchy installs, for every board), `omacalc` and `omarchy-speedtest` (the Network Speed Test's client) on ARMv7, and `omarchy-a`'s releases. Their sources, patches and recipes are there.
-2. `[omarchy]`, upstream Omarchy's repository (64-bit only; upstream publishes nothing for ARMv7): Omacalc.
+1. `[orchard]`, the [Orchard package repository](https://github.com/OrchardLinux/packages), built once for every Orchard distribution: `mesa` (the OrchardLinux fork with the GPU driver), `wlroots0.20`, `labwc` (with the tablet patches), `libva-v4l2-request`, `omafox`, `omactivity`, `folio-touch` (Files, the file manager), `yay` (the AUR helper upstream Omarchy installs), and `omarchy-a`'s releases. Their sources, patches and recipes are there.
+2. `[omarchy]`, upstream Omarchy's repository: Omacalc and the Network Speed Test's client.
 3. Arch Linux ARM's repositories: everything else.
 
 During an image build only, a repository of the build's own lists this checkout's `omarchy-a` before all of them. `system/assemble-rootfs` installs everything in one transaction and refuses an image in which one of the Orchard packages would come from elsewhere, or `omarchy-a` from anywhere but this checkout. `[orchard]` is not signed yet (`SigLevel = Optional TrustAll`); the comment marked `SIGNING` in `system/assemble-rootfs` is where that changes once its key exists.
@@ -170,13 +170,12 @@ ships needs nothing more. Two kinds do:
 ## Assemble
 
 The following example uses distro-owned components collected under `out/components/`.
-A release has one root of one userspace architecture, and the same shape for
-both: the root as a block image (`root.blocks.zst`, `root.map.json`) and, on
-arm64, its logo. Nothing of orchard's is in it: platform layers, loaders,
-install tools and board data come from the Orchard build the user chooses at
-install time. Boot artwork, userspace and assembly are owned by this
-repository. The root carries orchard's static BusyBox and dropbear, given
-here as files:
+A release has the one aarch64 root this fork builds: the root as a block
+image (`root.blocks.zst`, `root.map.json`) and its logo. Nothing of orchard's
+is in it: platform layers, loaders, install tools and board data come from
+the Orchard build the user chooses at install time. Boot artwork, userspace
+and assembly are owned by this repository. The root carries orchard's static
+BusyBox and dropbear, given here as files:
 
 ```sh
 python -m release.build \
@@ -193,23 +192,17 @@ python -m release.build \
 
 `--inputs FILE` (the document `orchard build` hands over) names orchard's
 revision when the snapshot itself (a git checkout, or a published
-`orchard-source.tar.gz` with its `.source-commit`) does not. `--architecture armv7h` builds the 32-bit release,
-with orchard's ARMv7 static tools and no logo.
+`orchard-source.tar.gz` with its `.source-commit`) does not. `--architecture`
+is aarch64 here (the only architecture this fork builds).
 
 Choose a new version and output directory for each build. Root builds first,
 then the block image; `release.toml` and the index are written last. To
-publish both roots under one tag, pass each release directory to
-`python -m release.publish --tag TAG --release-dir out/aarch64 --release-dir out/armv7 --output DIR`:
-the hosted index pins the 64-bit root as `[release]` and the 32-bit one as
-`[releases.armv7]`. The cached base retains `base-<package-key>` in
+publish the release under one tag, pass its one release directory to
+`python -m release.publish --tag TAG --release-dir out/aarch64 --output DIR`:
+the hosted index pins the aarch64 root as `[release]`. The cached base retains `base-<package-key>` in
 `etc/ipadlinux/release`; `etc/orchard/release.json` identifies the final
 release.
 
-For the ARMv7 compiler and build, see
-[ARMv7 desktop components](desktop/armv7/README.md). Building the armv7h
-desktop and base runs ARMv7 code: the builder image needs a Podman connection
-that executes ARM32 binaries (emulated on an arm64 host, 1 to 3 hours). The
-release step itself runs only arm64 tools.
 
 ## Validate without a device
 

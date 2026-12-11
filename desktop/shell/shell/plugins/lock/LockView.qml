@@ -56,10 +56,11 @@ Item {
   // it in landscape; a phone's own sizes. Points, scaled like the shell.
   readonly property bool phone: Math.min(width, height) < 600
   readonly property bool landscape: width > height
-  // A tall phone held upright (twice as tall as wide or more: the notched
-  // iPhones) has height to spare: slightly larger keys, a wider gap above
-  // them, and the PIN lower, within the thumb's reach, while the clock keeps
-  // its place ("Lock — PIN (iPhone XR)"). Shorter phones keep their layout.
+  // A tall narrow screen held upright (twice as tall as wide or more) has
+  // height to spare: slightly larger keys, a wider gap above them, and the
+  // PIN lower, within the thumb's reach, while the clock keeps its place.
+  // Shorter screens keep their layout. (Never taken on the iPad 6, whose
+  // panel is 768x1024 logical; kept for narrow windows.)
   readonly property bool tallPhone: phone && !landscape && height >= 2 * width
   readonly property var metrics: tallPhone
     ? { lockIcon: 14, time: 60, date: 13, slot: 12, slotGap: 14, slotRow: 24, message: 28, gap: 12,

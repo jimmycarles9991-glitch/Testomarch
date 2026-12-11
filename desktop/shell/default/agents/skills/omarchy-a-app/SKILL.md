@@ -1,13 +1,13 @@
 ---
 name: omarchy-a-app
-description: Build an app, game, or tool that runs on this Omarchy A device (an iPhone, iPad or other Apple device running OrchardLinux's omarchy-a), or on one from a laptop. Use whenever the target is the phone or tablet ("make me a game for this phone", "build a tool on here", "something that runs well on this device"). Prefer pure QML run by qml6 over web apps. Covers the device's limits, the Omarchy theme and font, the launcher entry, testing without node, and checking it on the screen.
+description: Build an app, game, or tool that runs on this Omarchy A device (the iPad 6 Wi-Fi, running this fork's omarchy-a), or on one from a laptop. Use whenever the target is the phone or tablet ("make me a game for this phone", "build a tool on here", "something that runs well on this device"). Prefer pure QML run by qml6 over web apps. Covers the device's limits, the Omarchy theme and font, the launcher entry, testing without node, and checking it on the screen.
 ---
 
 # Building an app for an Omarchy A device
 
-Omarchy A is Omarchy on Apple phones and tablets: labwc as the compositor, a
-Quickshell desktop, Arch Linux ARM. Many of these devices have little memory
-and no GPU driver, so build for them on purpose. `example/` beside this file
+Omarchy A in this fork is Omarchy on one tablet, the iPad 6 (Wi-Fi, j71b):
+labwc as the compositor, a Quickshell desktop, Arch Linux ARM. It has 2 GB
+of memory and a GPU the desktop draws on through Zink, so build for that. `example/` beside this file
 is a complete app made this way, a Snake game, to read and copy from: the
 window and touch handling in `src/Main.qml`, its rules in `src/Rules.js`, its
 tests, and `bin/install`.
@@ -23,7 +23,7 @@ tests, and `bin/install`.
 ## Default: pure QML under qml6, not a web app
 
 - **No web apps by default.** Firefox is the only browser on the device and
-  the heaviest thing it runs: on a phone it takes about 30 s to start cold
+  the heaviest thing it runs: on this tablet it takes about 30 s to start cold
   with little memory free. A second tap while it starts opens another
   Firefox, and both can hang on a blank white window. Build a web app only
   when you're asked for one.
@@ -42,15 +42,15 @@ tests, and `bin/install`.
 
 ## Device facts that change the code
 
-- **Memory:** an iPhone 6 has 1 GB, often with only 100 to 250 MB free. Check
-  the app's memory on the device with `ps -o rss= -C qml6` (in KB).
-- **Rendering:** where Mesa can't drive the GPU (`MESA: error: ZINK` in the
-  app's output), OpenGL runs on the CPU. Run with `QT_QUICK_BACKEND=software`:
-  Qt Quick's own software renderer cut the example from about 140 MB to about
-  75 MB on an iPhone 6.
-- **Screen:** a phone is 375x667 logical and a tablet much larger. Windows
-  open maximised below the bar. Size the layout from the window, and measure
-  it again when it resizes.
+- **Memory:** the iPad 6 has 2 GB, often with only a few hundred MB free.
+  Check the app's memory on the device with `ps -o rss= -C qml6` (in KB).
+- **Rendering:** the GPU desktop draws through Zink; on the software desktop
+  OpenGL runs on the CPU. Run with `QT_QUICK_BACKEND=software` there: Qt
+  Quick's own software renderer cut the example from about 140 MB to about
+  75 MB.
+- **Screen:** the iPad 6 panel is 768x1024 logical in portrait, 1024x768 in
+  landscape, at scale 2. Windows open maximised below the bar. Size the
+  layout from the window, and measure it again when it resizes.
 - **Touch first:**
   - Make targets at least 44 px.
   - Use gestures anywhere on the screen: a full-window MouseArea beneath the
@@ -132,11 +132,10 @@ of shipping the quick version:
   components (OrchardLinux's `expose.pen`).
 - **Qt 6 and QML, built natively.** No Python, no GTK, no GNOME or KDE
   libraries, no web view as the UI. Omarchy A is a Qt/Quickshell system.
-- **One platform.** It runs on every board, 64-bit and 32-bit, including
-  1 GB phones without a GPU driver.
+- **One platform.** It runs on the iPad 6 (Wi-Fi, j71b): aarch64, 2 GB, with
+  the GPU desktop or the software fallback.
 - **Its own repository under OrchardLinux,** MIT-licensed, with CI that
-  builds the package for aarch64 and armv7h and starts the app once
-  headless. The app id is `org.orchardlinux.<name>`.
+  builds the package for aarch64 and starts the app once headless. The app id is `org.orchardlinux.<name>`.
 - **Packaged in OrchardLinux/packages,** following the app's releases, and
   installed by Omarchy A's image.
 - **The icon** comes from Omarchy's icon sets where one fits (a browser uses

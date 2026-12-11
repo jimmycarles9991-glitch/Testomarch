@@ -1999,7 +1999,7 @@ ShellRoot {
       shell.notificationCenter.close()
       var stamp = Number(timestamp)
       if (overview === "1") {
-        // In the overview, as in an iPhone's app switcher: on to the home screen.
+        // In the overview, as in a phone app switcher: on to the home screen.
         homePress.stop()
         homePress.stamp = 0
         Quickshell.execDetached(["labwc", "--home"])

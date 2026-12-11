@@ -34,8 +34,8 @@ restart_services() {
 # Tablets already installed never went through assemble-rootfs's enable, and
 # Arch does not enable systemd-oomd by default. Only once: on an install, or
 # on the upgrade from a version before it (0.4.11), so a tablet whose owner
-# turned it off keeps it off. Skip the ARMv7 kernel, which has no PSI; there
-# systemd's own unit conditions keep the service idle anyway.
+# turned it off keeps it off. A kernel without PSI (`/proc/pressure/memory`)
+# is skipped; systemd's own unit conditions keep the service idle there anyway.
 enable_oomd() {
   [[ -d /run/systemd/system && ! -L /run/systemd/system ]] || return 0
   ! systemd-detect-virt --quiet --chroot 2>/dev/null || return 0

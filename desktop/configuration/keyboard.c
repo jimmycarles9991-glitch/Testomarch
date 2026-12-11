@@ -1050,7 +1050,7 @@ done:
  * -------------------------------------------------------------------------- */
 
 #define SCREENS_FILE "/usr/lib/orchard/screens.json"
-#define SCREENS_MAX (1 << 20) /* every board's outline of a platform fits many times over */
+#define SCREENS_MAX (1 << 20) /* a platform's outlines in orchard's file fit many times over */
 #define COMPATIBLE_FILE "/sys/firmware/devicetree/base/compatible"
 
 enum jtype { J_NULL, J_BOOL, J_NUM, J_STR, J_ARR, J_OBJ };

@@ -56,7 +56,7 @@ escape_unit() {
   escaped=$out
 }
 
-# The shell draws with Qt's software renderer on every board and says so in
+# The shell draws with Qt's software renderer on the software desktop and says so in
 # its environment (QT_QUICK_BACKEND), which every app it starts inherits. On
 # a GPU desktop (login-session sets WLR_RENDERER=gles2 there) apps draw on
 # the GPU, the Qt Quick ones too, so the shell's own choice ends here.

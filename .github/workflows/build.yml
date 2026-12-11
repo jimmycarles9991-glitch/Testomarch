@@ -154,25 +154,6 @@ jobs:
       - run: .venv/bin/python -m unittest discover -s tests -v
         env:
           OMARCHY_TEST_REQUIRE_SD_BUS: '1'
-  supported-devices:
-    # The README's chips and devices (between its supported markers) follow
-    # orchard main's compatibility table. A warning here, never a failed
-    # build: the README lags the table until the Supported devices workflow
-    # (supported-devices.yml, hourly) proposes the new block in its pull request.
-    if: ${{ needs.orchard.outputs.dev == 'true' || needs.orchard.outputs.release != '' || github.event_name == 'workflow_dispatch' }}
-    needs: orchard
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            README.md
-            ci/supported-devices
-          sparse-checkout-cone-mode: false
-      - run: |
-          python3 ci/supported-devices check ||
-            echo "::warning title=README device list::README.md's supported block differs from orchard's compatibility table; the Supported devices workflow proposes the new block."
   # The build jobs start beside the tests, not after them: a failed test costs
   # some building, and nothing is published (release, dev build) unless the
   # tests passed.
