@@ -68,10 +68,12 @@ echo "manifest clone-depth attrs: $(grep -rho 'clone-depth="1"' .repo/manifests/
 # du breakdown) while there is still space to write them.
 log "repo sync (chunked, guarded)"
 python3 - <<'PY' > /tmp/projects.txt
-import pathlib, xml.etree.ElementTree as ET
+import pathlib, sys, xml.etree.ElementTree as ET
 # Only projects in the merged manifest (follow <include> from default.xml);
 # parsing every XML under .repo/manifests picks up unincluded snippets
-# whose projects repo sync then rejects as not found.
+# whose projects repo sync then rejects as not found. Projects in the
+# notdefault group (the darwin prebuilts) are likewise rejected when named
+# explicitly without -g notdefault, and a plain sync skips them anyway.
 root = pathlib.Path(".repo/manifests")
 seen, stack, paths = set(), [root / "default.xml"], set()
 while stack:
@@ -87,7 +89,10 @@ while stack:
         if el.tag == "include" and el.get("name"):
             stack.append(f.parent / el.get("name"))
         elif el.tag == "project" and el.get("path"):
-            paths.add(el.get("path"))
+            groups = [g.strip() for g in (el.get("groups") or "").split(",")]
+            if "notdefault" not in groups:
+                paths.add(el.get("path"))
+print(f"{len(paths)} merged projects (notdefault excluded)", file=sys.stderr)
 print("\n".join(sorted(paths)))
 PY
 rm -f /tmp/chunk-*
