@@ -56,12 +56,14 @@ export PATH="$HOME/bin:$PATH"
 cd "$WORK"
 if [[ ! -d .repo ]]; then
   log "repo init ($LINEAGE_BRANCH, shallow)"
-  repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" \
-    --depth 1 --no-clone-bundle 2>/dev/null || \
-    repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH"
+  # --depth belongs to init (repo sync has no such flag in 2.74); a full-depth
+  # sync is ~100 GB and fills the runner. Verify it stuck in manifest.xml.
+  repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" --depth 1 \
+    || repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH"
+  grep -o 'depth="1"' .repo/manifest.xml | head -n 1 || echo "WARNING: shallow depth not in manifest" >&2
 fi
 log "repo sync"
-repo sync -c --depth 1 --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS"
+repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS"
 df -h "$WORK" | tail -n 1
 du -sh .repo 2>/dev/null || true
 
