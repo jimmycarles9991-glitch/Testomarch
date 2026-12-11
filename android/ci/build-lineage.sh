@@ -92,7 +92,19 @@ while stack:
             groups = [g.strip() for g in (el.get("groups") or "").split(",")]
             if "notdefault" not in groups:
                 paths.add(el.get("path"))
-print(f"{len(paths)} merged projects (notdefault excluded)", file=sys.stderr)
+# Projects snowcastle's product never builds from, excluded at sync time
+# (not just pruned after): prebuilt GKI kernels/common-modules (the kernel
+# is source-built), legacy prebuilt GCC, emulator/qemu prebuilts, the
+# top-level test suites, and lint/cmdline-tooling prebuilts. Measured cost
+# of syncing them (chunk aj alone: 44G) is what filled the runner.
+EXCLUDE_PREFIXES = (
+    "prebuilts/gcc/", "kernel/prebuilts/", "external/emulator",
+    "prebuilts/android-emulator", "prebuilts/qemu-kernel", "test/",
+    "prebuilts/cmdline-tools", "prebuilts/abi-dumps/",
+    "prebuilts/gradle-plugin", "prebuilts/ktlint", "prebuilts/checkstyle",
+)
+paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
+print(f"{len(paths)} merged projects (notdefault + excluded prebuilts/test)", file=sys.stderr)
 print("\n".join(sorted(paths)))
 PY
 rm -f /tmp/chunk-*
@@ -101,6 +113,15 @@ for chunk in /tmp/chunk-*; do
   echo "sync chunk $chunk ($(wc -l < "$chunk") projects)"
   # shellcheck disable=SC2046
   repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS" $(cat "$chunk")
+  # Prune old Clang versions as soon as they land (the clang project carries
+  # every version; only soong's pinned one and the newest are ever used).
+  if [[ -d prebuilts/clang/host/linux-x86 ]]; then
+    soong_clang=$(grep -rho 'clang-r[0-9]*' build/soong/cc/config/global.go 2>/dev/null | head -n 1 || true)
+    newest_clang=$(ls -d prebuilts/clang/host/linux-x86/*/ 2>/dev/null | sort | tail -n 1)
+    for d in prebuilts/clang/host/linux-x86/*/; do
+      [[ $d == "$newest_clang" || $d == *"${soong_clang:-none}"* ]] || rm -rf "$d"
+    done
+  fi
   df -h "$WORK" | tail -n 1
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
   if [[ ${avail_gb:-0} -lt 35 ]]; then
