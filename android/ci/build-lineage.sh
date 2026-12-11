@@ -105,25 +105,25 @@ while stack:
             groups = [g.strip() for g in (el.get("groups") or "").split(",")]
             if "notdefault" not in groups:
                 paths.add(el.get("path"))
-# Projects snowcastle's product never builds from, excluded at sync time
-# (not just pruned after): prebuilt GKI kernels/common-modules (the kernel
-# is source-built), legacy prebuilt GCC, emulator/qemu prebuilts, the
-# top-level test suites, and lint/cmdline-tooling prebuilts. Measured cost
-# of syncing them (chunk aj alone: 44G) is what filled the runner.
-EXCLUDE_PREFIXES = (
-    # Emulator/qemu and the big test suites are never in this product.
-    # Everything else stays synced: several "irrelevant-looking" prebuilts
-    # provide soong modules the analysis phase requires (lint_api lives in
-    # prebuilts/cmdline-tools; csuite_test's plugin in test/suite_harness).
-    "external/emulator", "prebuilts/android-emulator", "prebuilts/qemu-kernel",
-    "test/vts", "test/cts-root", "test/catbox", "test/dittosuite", "test/mlts/",
-)
-paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
-print(f"{len(paths)} merged projects (notdefault + excluded prebuilts/test)", file=sys.stderr)
+# No exclusions beyond notdefault: soong analysis resolves the module
+# graph globally, and every excluded family so far (cmdline-tools ->
+# lint_api, test/suite_harness -> csuite_test, test/vts -> vts-tradefed)
+# broke analysis with an undefined module somewhere. Disk-constrained CI
+# runs rely on the post-sync prune + object dropping instead.
+paths = set(paths)
+print(f"{len(paths)} merged projects (notdefault excluded)", file=sys.stderr)
 print("\n".join(sorted(paths)))
 PY
 rm -f /tmp/chunk-*
 split -l 100 /tmp/projects.txt /tmp/chunk-
+# Fast resume: a completed sync for this exact project list is recorded in
+# a marker; later runs skip straight to prune/breakfast/compile (~2 min
+# instead of re-verifying 1,200 projects on a slow disk).
+sync_marker="$WORK/.synced-ok"
+list_hash=$(sha256sum /tmp/projects.txt | cut -d' ' -f1)
+if [[ -f $sync_marker && $(cat "$sync_marker") == "$list_hash" ]]; then
+  log "sync already complete for this project list; skipping chunk sync"
+else
 for chunk in /tmp/chunk-*; do
   echo "sync chunk $chunk ($(wc -l < "$chunk") projects)"
   # shellcheck disable=SC2046
@@ -136,6 +136,8 @@ for chunk in /tmp/chunk-*; do
     exit 1
   fi
 done
+echo "$list_hash" > "$sync_marker"
+fi
 df -h "$WORK" | tail -n 1
 du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
