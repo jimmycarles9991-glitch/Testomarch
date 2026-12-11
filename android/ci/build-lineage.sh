@@ -72,16 +72,35 @@ log "pruning source trees this product does not build from"
 # A shallow Lineage sync plus build out/ does not fit a 145G runner disk
 # otherwise (attempts so far filled it during sync/build). Everything below
 # is outside snowcastle's product graph (source-built kernel, not GKI
-# prebuilt modules; emulator and platform test suites are never in the
-# product) — the build fails loudly if that ever changes. Clang versions
-# are kept whole: soong pins a specific one.
+# prebuilt modules; emulator, other vendors' device trees and the test
+# suites are never in the product) — the build fails loudly if that ever
+# changes. Clang versions are kept whole except non-default, non-newest.
 rm -rf kernel/prebuilts/common-modules external/emulator test/platform prebuilts/gcc || true
+rm -rf test development/samples development/testrunner || true
+for d in device/*/; do
+  case "$d" in
+    device/apple/|device/mainline/|device/generic/|device/google/) ;;
+    *) rm -rf "$d" ;;
+  esac
+done
 ndk_current=$(readlink -f prebuilts/ndk/current 2>/dev/null || true)
 newest_ndk=$(ls -d prebuilts/ndk/*/ 2>/dev/null | sort -V | tail -n 1)
 for d in prebuilts/ndk/*/; do
   [[ $d == "$newest_ndk" || $d == "$ndk_current" || $d == "prebuilts/ndk/current/" ]] || rm -rf "$d"
 done
+soong_clang=$(grep -rho 'clang-r[0-9]*' build/soong/cc/config/global.go 2>/dev/null | head -n 1 || true)
+newest_clang=$(ls -d prebuilts/clang/host/linux-x86/*/ 2>/dev/null | sort | tail -n 1)
+for d in prebuilts/clang/host/linux-x86/*/; do
+  [[ $d == "$newest_clang" || $d == *"$soong_clang"* ]] || rm -rf "$d"
+done
+echo "soong clang: ${soong_clang:-unknown}, newest kept: $newest_clang"
 df -h "$WORK" | tail -n 1
+avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+if [[ ${avail_gb:-0} -lt 25 ]]; then
+  echo "ERROR: only ${avail_gb}G free before build; refusing to fill the disk and lose the log" >&2
+  exit 1
+fi
+echo "free before build: ${avail_gb}G"
 
 log "selecting snowcastle (clones device tree + deps)"
 set +u
@@ -235,7 +254,7 @@ breakfast snowcastle
 # user, not the userdebug breakfast defaults to: much smaller out/ on a
 # runner disk that the sync already half-filled.
 lunch lineage_snowcastle-user
-m snow -j"$JOBS"
+m snow -j"$JOBS" 2>&1 | tee "$PROJECT/android-build.log"
 
 log "done; artifacts in out/target/product/snowcastle:"
 ls -lh out/target/product/snowcastle/ | head -n 40

@@ -67,6 +67,7 @@ jobs:
             lineage/out/target/product/snowcastle/m1n1*.txt
             lineage/out/target/product/snowcastle/kernel
             lineage/out/target/product/snowcastle/dtb.img
+            android-build.log
           if-no-files-found: warn
           retention-days: 14
           compression-level: 0
