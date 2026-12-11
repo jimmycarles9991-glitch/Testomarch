@@ -67,6 +67,7 @@ echo "manifest clone-depth attrs: $(grep -rho 'clone-depth="1"' .repo/manifests/
 # Chunked sync with a disk guard between chunks: a single repo sync that
 # fills the disk loses the runner logs entirely, so stop cleanly (with a
 # du breakdown) while there is still space to write them.
+command -v git-lfs >/dev/null && git lfs install || true
 log "repo sync (chunked, guarded)"
 python3 - <<'PY' > /tmp/projects.txt
 import pathlib, sys, xml.etree.ElementTree as ET

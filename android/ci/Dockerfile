@@ -8,7 +8,7 @@ ARG UID=1000
 ARG GID=1000
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
-    bc bison build-essential ccache curl flex git gnupg gperf imagemagick \
+    bc bison build-essential ccache curl flex git git-lfs gnupg gperf imagemagick \
     lib32ncurses-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev \
     libxml2 libxml2-utils lzop pngcrush rsync squashfs-tools xsltproc zip \
     zlib1g-dev python3 device-tree-compiler xz-utils pkg-config libelf-dev \
