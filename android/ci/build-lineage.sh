@@ -31,11 +31,18 @@ if command -v apt-get >/dev/null; then
   log "installing build dependencies"
   sudo apt-get update
   sudo apt-get install -y \
-    bc bison build-essential ccache curl flex g++-multilib \
-    gcc-aarch64-linux-gnu git gnupg gperf imagemagick \
+    bc bison build-essential ccache curl flex \
+    git gnupg gperf imagemagick \
     lib32ncurses-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev \
     libxml2 libxml2-utils lzop pngcrush rsync squashfs-tools xsltproc zip \
     zlib1g-dev python3 device-tree-compiler xz-utils pkg-config libelf-dev
+  # Cross compiler for m1n1 only (the kernel uses clang). The meta-package
+  # conflicts with g++-multilib on Ubuntu 24.04 runners, hence separate and
+  # version-pinned first.
+  sudo apt-get install -y gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu \
+    binutils-aarch64-linux-gnu \
+    || sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+    || echo "WARNING: aarch64 cross compiler unavailable; m1n1 step will fail" >&2
 fi
 
 mkdir -p "$WORK" ~/bin
