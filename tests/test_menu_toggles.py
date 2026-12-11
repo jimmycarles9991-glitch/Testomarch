@@ -41,14 +41,13 @@ class MenuToggleTests(unittest.TestCase):
         self.assertEqual(self.toggle_enabled('bar-off'), 0)
         self.assertEqual(self.toggle_enabled('../x'), 2)
 
-    def assert_maximizes(self, rules, phone=False):
+    def assert_maximizes(self, rules):
         tree = ET.fromstring(rules.read_bytes())
         found = tree.findall("./windowRules/windowRule[@identifier='*']/action[@name='Maximize']")
         self.assertEqual(len(found), 1)
         # About and Omacalc keep the size that fits what they show; their rules come after the one for all.
-        # On a phone every window fills the screen.
         identifiers = [rule.get('identifier') for rule in tree.findall('./windowRules/windowRule')]
-        self.assertEqual(identifiers, ['*'] if phone else ['*', 'org.omarchy.about', 'omacalc'])
+        self.assertEqual(identifiers, ['*', 'org.omarchy.about', 'omacalc'])
         for app in identifiers[1:]:
             kept = tree.findall("./windowRules/windowRule[@identifier='%s']/action[@name='UnMaximize']" % app)
             self.assertEqual(len(kept), 1, app)
@@ -85,26 +84,16 @@ class MenuToggleTests(unittest.TestCase):
         self.assert_no_maximize(rules)
         self.assertFalse((self.home / '.config').exists())
 
-    def test_on_a_phone_about_and_omacalc_fill_the_screen_too(self):
+    def test_about_and_omacalc_keep_their_size_at_any_scale(self):
+        # This tablet's panel at any saved scale: About and Omacalc keep
+        # their own size (there is no phone case left to fill the screen).
         rules = self.home / '.local/state/omarchy/xdg-config/labwc/rc.xml'
-        self.panel('750x1334')   # the iPhone 7: 375 wide at scale 2
-        result = self.run_bin('omarchy-toggle-maximize-windows', '--apply')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_maximizes(rules, phone=True)
-        # A phone set to scale 1 is as wide as a small tablet.
         settings = self.home / '.local/state/omarchy/monitors/settings'
         settings.parent.mkdir(parents=True)
-        settings.write_text('750x1334\t60\t1\tDSI-1\n')
-        self.run_bin('omarchy-toggle-maximize-windows', '--apply')
-        self.assert_maximizes(rules)
-
-    def test_a_3x_iphone_is_a_phone_at_its_own_scale(self):
-        # 1125 wide is a tablet at 2, but the iPhone X starts at 3: 375.
-        rules = self.home / '.local/state/omarchy/xdg-config/labwc/rc.xml'
-        self.panel('1125x2436')
+        settings.write_text('1536x2048@60\t0\t4\tDSI-1\n')
         result = self.run_bin('omarchy-toggle-maximize-windows', '--apply')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_maximizes(rules, phone=True)
+        self.assert_maximizes(rules)
 
     def test_the_on_flag_from_before_the_default_goes(self):
         legacy = self.home / '.local/state/omarchy/toggles/maximize-windows'

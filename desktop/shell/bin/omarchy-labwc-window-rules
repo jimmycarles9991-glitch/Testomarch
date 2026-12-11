@@ -7,8 +7,8 @@
 # rc.xml keep them; login writes them for the current choices.
 #   Maximize windows (on unless maximize-windows-off): new windows open
 #     maximized; About (org.omarchy.about) and Omacalc keep their own size,
-#     which fits what they show, except on a phone, where every window fills
-#     the screen.
+#     which fits what they show. (The iPad 6's panel is a tablet's at every
+#     scale it starts at, so there is no phone case here.)
 #   Title bars when maximized (off unless window-titlebars-on): off, a
 #     maximized window has none, as on a tablet; a floating one keeps its
 #     own, for a mouse.
@@ -16,40 +16,14 @@ set -euo pipefail
 toggles=$HOME/.local/state/omarchy/toggles
 rules=$HOME/.local/state/omarchy/xdg-config/labwc/rc.xml
 
-# A phone: the panel's short side under 480 logical pixels (the shell's
-# narrow bar), at the scale omarchy-hyprland-monitor-persist saved for it,
-# else the panel's own (omarchy-panel-scale, as scale-output), else 2. Read
-# from the kernel: at login labwc is not up.
-phone() {
-  local modes mode short scale=2 settings
-  for modes in "${OMARCHY_DRM_ROOT:-/sys/class/drm}"/card*-*/modes; do
-    [[ -r $modes ]] || continue
-    mode=$(head -1 "$modes")
-    [[ $mode =~ ^([0-9]+)x([0-9]+) ]] || continue
-    short=$(( BASH_REMATCH[1] < BASH_REMATCH[2] ? BASH_REMATCH[1] : BASH_REMATCH[2] ))
-    scale=$(omarchy-panel-scale "${BASH_REMATCH[1]}x${BASH_REMATCH[2]}" 2>/dev/null) || scale=2
-    settings=$HOME/.local/state/omarchy/monitors/settings
-    if [[ -r $settings ]]; then
-      local saved
-      saved=$(awk -F'\t' 'NF >= 3 { s = $3 } END { print s }' "$settings")
-      [[ $saved =~ ^[0-9]+([.][0-9]+)?$ ]] && scale=$saved
-    fi
-    awk -v s="$short" -v k="$scale" 'BEGIN { exit !(k > 0 && s / k < 480) }'
-    return
-  done
-  return 1
-}
-
 # The flag for "on" from when maximizing was off by default.
 rm -f "$toggles/maximize-windows"
 
 rows=()
 if [[ ! -e $toggles/maximize-windows-off ]]; then
-  rows+=('    <windowRule identifier="*"><action name="Maximize" /></windowRule>')
-  if ! phone; then
-    rows+=('    <windowRule identifier="org.omarchy.about"><action name="UnMaximize" /></windowRule>'
-      '    <windowRule identifier="omacalc"><action name="UnMaximize" /></windowRule>')
-  fi
+  rows+=('    <windowRule identifier="*"><action name="Maximize" /></windowRule>'
+    '    <windowRule identifier="org.omarchy.about"><action name="UnMaximize" /></windowRule>'
+    '    <windowRule identifier="omacalc"><action name="UnMaximize" /></windowRule>')
 fi
 bare=
 # The flag for "off" from when title bars were on by default.
