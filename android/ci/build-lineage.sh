@@ -356,9 +356,9 @@ if [[ ${avail_gb:-0} -lt 30 ]]; then
   du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
   exit 1
 fi
-# user, not the userdebug breakfast defaults to: much smaller out/ on a
-# runner disk that the sync already half-filled.
-lunch lineage_snowcastle-user
+# Keep breakfast's variant (userdebug): Android 17's lunch rejects the
+# legacy <product>-user combo, and userdebug is what bring-up wants anyway
+# (adb root, debug ramdisk). Disk is not a constraint on the local path.
 set -u
 
 log "dropping .repo object stores (worktrees stay; git history is not built from)"
