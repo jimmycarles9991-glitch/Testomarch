@@ -37,13 +37,21 @@ if command -v apt-get >/dev/null && [[ ${SKIP_APT:-0} != 1 ]]; then
     lib32ncurses-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev \
     libxml2 libxml2-utils lzop pngcrush rsync squashfs-tools xsltproc zip \
     zlib1g-dev python3 device-tree-compiler xz-utils pkg-config libelf-dev
-  # Cross compiler for m1n1 only (the kernel uses clang). The meta-package
-  # conflicts with g++-multilib on Ubuntu 24.04 runners, hence separate and
-  # version-pinned first.
-  $SUDO apt-get install -y gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu \
+  # Cross compiler for m1n1 only (the kernel uses clang). Meta-package first
+  # (it provides the unversioned aarch64-linux-gnu-gcc name m1n1 invokes);
+  # in a combined transaction with g++-multilib it conflicts on Ubuntu
+  # runners, hence separate. Symlink fallback for versioned-only installs.
+  $SUDO apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
     binutils-aarch64-linux-gnu \
-    || $SUDO apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+    || $SUDO apt-get install -y gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu \
+       binutils-aarch64-linux-gnu \
     || echo "WARNING: aarch64 cross compiler unavailable; m1n1 step will fail" >&2
+  if ! command -v aarch64-linux-gnu-gcc >/dev/null && command -v aarch64-linux-gnu-gcc-13 >/dev/null; then
+    $SUDO ln -sf "$(command -v aarch64-linux-gnu-gcc-13)" /usr/local/bin/aarch64-linux-gnu-gcc
+  fi
+  if ! command -v aarch64-linux-gnu-g++ >/dev/null && command -v aarch64-linux-gnu-g++-13 >/dev/null; then
+    $SUDO ln -sf "$(command -v aarch64-linux-gnu-g++-13)" /usr/local/bin/aarch64-linux-gnu-g++
+  fi
 fi
 
 mkdir -p "$WORK" ~/bin
