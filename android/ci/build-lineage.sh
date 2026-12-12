@@ -153,6 +153,24 @@ fi
 du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
 
+if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
+  # CI disk diet: the build needs ~25G for out/ and sync leaves ~17G.
+  # Drop Clang versions nothing references (keep soong's pinned default,
+  # every version named in prebuilts' Android.bp, and the newest bin/clang
+  # the kernel detection below picks) and non-arm64 webview prebuilts.
+  keep_versions=$( { grep -o 'ClangDefaultVersion = "[^"]*"' build/soong/cc/config/global.go 2>/dev/null | cut -d'"' -f2;
+                     grep -o 'clang-r[0-9][0-9a-z]*' prebuilts/clang/host/linux-x86/Android.bp 2>/dev/null | sort -u;
+                     ls -d prebuilts/clang/host/linux-x86/*/bin/clang 2>/dev/null | sort | tail -n 1 | cut -d/ -f5; } | sort -u )
+  echo "keeping clang versions: $keep_versions"
+  for d in prebuilts/clang/host/linux-x86/clang-r*/; do
+    [[ -d $d ]] || continue
+    v=$(basename "$d")
+    case " $keep_versions " in *" $v "*) ;; *) rm -rf "$d" ;; esac
+  done
+  rm -rf external/chromium-webview/prebuilt/arm external/chromium-webview/prebuilt/x86 \
+    external/chromium-webview/prebuilt/x86_64 2>/dev/null || true
+fi
+
 df -h "$WORK" | tail -n 1
 # (No tree deletions here: excluded-module roulette beneath — soong's
 # global analysis needs every project's Android.bp present. Only the
