@@ -324,7 +324,11 @@ if [[ ! -d "$DT/utilities/makez2fw/makez2fw" ]]; then
 fi
 if [[ ! -x "$DT/prebuilts/ipsw/ipsw" ]]; then
   mkdir -p "$DT/prebuilts/ipsw" /tmp/ipsw-dl
-  asset=$(curl -fsSL https://api.github.com/repos/blacktop/ipsw/releases/latest \
+  # Unauthenticated API calls from shared runner IPs hit the 60/hr limit
+  # (403); use GITHUB_TOKEN when available (CI) to raise it.
+  auth=()
+  [[ -n ${GITHUB_TOKEN:-} ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+  asset=$(curl -fsSL "${auth[@]}" https://api.github.com/repos/blacktop/ipsw/releases/latest \
     | python3 -c 'import json,sys; d=json.load(sys.stdin); c=[a["browser_download_url"] for a in d["assets"] if "linux_arm64" in a["name"] and a["name"].endswith(".tar.gz")]; print(next((u for u in c if "/ipsw_" in u), c[0] if c else ""))')
   curl -fsSL "$asset" | tar -xz -C /tmp/ipsw-dl
   found=$(find /tmp/ipsw-dl -name ipsw -type f | head -n 1)
