@@ -113,7 +113,7 @@ while stack:
 # prebuilts (libwinpthread), kernel/abi prebuilts, suite_harness/vts/mlts
 # (csuite_test, vts-tradefed, benchmark libs), all clang versions.
 EXCLUDE_PREFIXES = (
-    "external/emulator", "prebuilts/android-emulator", "prebuilts/qemu-kernel",
+    "external/emulator", "prebuilts/qemu-kernel",
     "test/cts-root", "test/catbox", "test/dittosuite",
 )
 paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
