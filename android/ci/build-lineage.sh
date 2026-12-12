@@ -470,6 +470,14 @@ watchdog=$!
 # the rest at some speed cost).
 export GOMEMLIMIT=${GOMEMLIMIT:-6GiB}
 build_log=${ANDROID_BUILD_LOG:-$PROJECT/android-build.log}
+# Stream the build log live without piping m's stdout: orphaned
+# soong_build/siso children inherit a pipe FD and hang the runner step
+# for 15+ minutes after m dies (and cancelled jobs lose their logs).
+# Redirect-to-file plus a tailer avoids that failure class entirely.
+tailer=""
+start_tailer() { stdbuf -oL tail -f -n0 --retry "$build_log" & tailer=$!; }
+stop_tailer() { if [[ -n $tailer ]]; then kill "$tailer" 2>/dev/null || true; tailer=""; fi; }
+trap stop_tailer EXIT
 if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   # CI analysis survival: soong analysis of the full tree exceeds the
   # 16G no-swap runner's memory (oomd SIGTERM, orphaned soong_build then
@@ -481,12 +489,17 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   # the largest RSS) can strike, which the phases below tolerate.
   sudo systemctl stop systemd-oomd 2>/dev/null || true
   sudo systemctl mask systemd-oomd 2>/dev/null || true
+  sudo ln -sf /dev/null /etc/systemd/system/systemd-oomd.service 2>/dev/null || true
+  oomd_enabled=$(systemctl is-enabled systemd-oomd 2>/dev/null || true)
+  oomd_active=$(systemctl is-active systemd-oomd 2>/dev/null || true)
+  echo "systemd-oomd: enabled=${oomd_enabled:-unknown} active=${oomd_active:-unknown}"
   swap_file=""
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
   swap_gb=0
-  if [[ ${avail_gb:-0} -ge 28 ]]; then swap_gb=16;
-  elif [[ ${avail_gb:-0} -ge 22 ]]; then swap_gb=12;
-  elif [[ ${avail_gb:-0} -ge 18 ]]; then swap_gb=8; fi
+  if [[ ${avail_gb:-0} -ge 26 ]]; then swap_gb=16;
+  elif [[ ${avail_gb:-0} -ge 20 ]]; then swap_gb=12;
+  elif [[ ${avail_gb:-0} -ge 15 ]]; then swap_gb=8; fi
+  echo "CI avail ${avail_gb}G -> swap ${swap_gb}G"
   if [[ $swap_gb -gt 0 && ! -e /swapfile ]]; then
     sudo fallocate -l ${swap_gb}G /swapfile 2>/dev/null \
       || sudo dd if=/dev/zero of=/swapfile bs=1M count=$((swap_gb * 1024)) status=none
@@ -497,8 +510,16 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   sudo sync 2>/dev/null || true
   echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true
   log "phase 1: analysis warm-up (m nothing)"
-  { m nothing -j"$JOBS" 2>&1 | tee -a "$build_log"; } \
+  start_tailer
+  m nothing -j"$JOBS" >>"$build_log" 2>&1 \
     || echo "WARNING: analysis warm-up failed; continuing to full build" >&2
+  stop_tailer
+  tail -n 60 "$build_log" || true
+  # Reap any analysis orphans before phase 2 so they cannot contend for
+  # memory or keep writing to the log during the real compile.
+  pkill -9 -f soong_build 2>/dev/null || true
+  pkill -9 -f 'bin/siso' 2>/dev/null || true
+  sleep 2
   if [[ -n $swap_file ]]; then
     sudo swapoff "$swap_file" || true
     sudo rm -f "$swap_file" || true
@@ -506,9 +527,12 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   fi
   log "phase 2: full build (m snow)"
 fi
-m snow -j"$JOBS" 2>&1 | tee "$build_log"
-build_rc=${PIPESTATUS[0]}
+start_tailer
+build_rc=0
+m snow -j"$JOBS" >>"$build_log" 2>&1 || build_rc=$?
+stop_tailer
 kill "$watchdog" 2>/dev/null || true
+tail -n 300 "$build_log" || true
 if [[ $build_rc -eq 0 ]]; then
   log "done; artifacts in out/target/product/snowcastle:"
   ls -lh out/target/product/snowcastle/ | head -n 40
