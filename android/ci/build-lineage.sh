@@ -177,7 +177,12 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   for d in prebuilts/clang/host/linux-x86/clang-r*/; do
     [[ -d $d ]] || continue
     v=$(basename "$d")
-    case " $keep_versions " in *" $v "*) ;; *) rm -rf "$d" ;; esac
+    case " $keep_versions " in *" $v "*) ;;
+      *) # Gut, don't delete: trusty_dirgroup in prebuilts/clang's
+         # Android.bp stats every version dir during analysis.
+         if [[ -L ${d%/} ]]; then rm -f "${d%/}"; mkdir "$d";
+         else find "$d" -mindepth 1 -delete 2>/dev/null || true; fi ;;
+    esac
   done
   default_clang=$(grep -o 'ClangDefaultVersion = "[^"]*"' build/soong/cc/config/global.go 2>/dev/null | cut -d'"' -f2)
   if [[ -n $default_clang ]] && ! ls -d prebuilts/clang/host/linux-x86/"$default_clang"/lib/clang/*/lib/linux >/dev/null 2>&1; then
