@@ -166,18 +166,23 @@ du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emu
 
 if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   # CI disk diet: the build needs ~25G for out/ and sync leaves ~17G.
-  # Drop Clang versions nothing references (keep soong's pinned default,
-  # every version named in prebuilts' Android.bp, and the newest bin/clang
-  # the kernel detection below picks) and non-arm64 webview prebuilts.
+  # Drop Clang versions nothing references (keep soong's pinned default —
+  # prebuilts/clang's Android.bp globs only that version's lib/clang tree —
+  # and the newest bin/clang the kernel detection below picks) and
+  # non-arm64 webview prebuilts. keep_versions must be space-separated:
+  # the case test below matches " $v " with literal spaces.
   keep_versions=$( { grep -o 'ClangDefaultVersion = "[^"]*"' build/soong/cc/config/global.go 2>/dev/null | cut -d'"' -f2;
-                     grep -o 'clang-r[0-9][0-9a-z]*' prebuilts/clang/host/linux-x86/Android.bp 2>/dev/null | sort -u;
-                     ls -d prebuilts/clang/host/linux-x86/*/bin/clang 2>/dev/null | sort | tail -n 1 | cut -d/ -f5; } | sort -u )
-  echo "keeping clang versions: $keep_versions"
+                     ls -d prebuilts/clang/host/linux-x86/*/bin/clang 2>/dev/null | sort | tail -n 1 | cut -d/ -f5; } | sort -u | tr '\n' ' ' )
+  echo "keeping clang versions:$keep_versions"
   for d in prebuilts/clang/host/linux-x86/clang-r*/; do
     [[ -d $d ]] || continue
     v=$(basename "$d")
     case " $keep_versions " in *" $v "*) ;; *) rm -rf "$d" ;; esac
   done
+  default_clang=$(grep -o 'ClangDefaultVersion = "[^"]*"' build/soong/cc/config/global.go 2>/dev/null | cut -d'"' -f2)
+  if [[ -n $default_clang ]] && ! ls -d prebuilts/clang/host/linux-x86/"$default_clang"/lib/clang/*/lib/linux >/dev/null 2>&1; then
+    echo "WARNING: default clang $default_clang lib/clang/*/lib/linux missing after diet; soong analysis will fail" >&2
+  fi
   rm -rf external/chromium-webview/prebuilt/arm external/chromium-webview/prebuilt/x86 \
     external/chromium-webview/prebuilt/x86_64 2>/dev/null || true
 fi
