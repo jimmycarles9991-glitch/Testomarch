@@ -134,6 +134,12 @@ for chunk in /tmp/chunk-*; do
   echo "sync chunk $chunk ($(wc -l < "$chunk") projects)"
   # shellcheck disable=SC2046
   repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS" $(cat "$chunk")
+  # CI disk diet: drop this chunk's object packs now (worktrees stay; the
+  # build tolerates missing history). Without it, sync peak (worktrees +
+  # objects) fills the 145G runner disk during the prebuilts chunks.
+  if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
+    find .repo/project-objects .repo/projects -name '*.pack' -delete 2>/dev/null || true
+  fi
   df -h "$WORK" | tail -n 1
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
   if [[ ${avail_gb:-0} -lt ${DISK_GUARD_GB:-35} ]]; then
@@ -144,7 +150,6 @@ for chunk in /tmp/chunk-*; do
 done
 echo "$list_hash" > "$sync_marker"
 fi
-df -h "$WORK" | tail -n 1
 du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
 
