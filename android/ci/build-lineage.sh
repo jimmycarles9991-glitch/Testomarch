@@ -501,17 +501,23 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   elif [[ ${avail_gb:-0} -ge 15 ]]; then swap_gb=8; fi
   echo "CI avail ${avail_gb}G -> swap ${swap_gb}G"
   if [[ $swap_gb -gt 0 && ! -e /swapfile ]]; then
-    sudo fallocate -l ${swap_gb}G /swapfile 2>/dev/null \
-      || sudo dd if=/dev/zero of=/swapfile bs=1M count=$((swap_gb * 1024)) status=none
-    sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null \
-      && sudo swapon /swapfile && swap_file=/swapfile
-    [[ -n $swap_file ]] && echo "CI swapfile enabled for analysis phase"; df -h "$WORK" | tail -n 1
+    # dd, not fallocate: fallocate on the runner overlayfs silently yields
+    # an unusable swapfile (swapon then fails and the chain short-circuits).
+    sudo dd if=/dev/zero of=/swapfile bs=1M count=$((swap_gb * 1024)) status=none
+    sudo chmod 600 /swapfile
+    sudo mkswap /swapfile
+    if sudo swapon /swapfile; then swap_file=/swapfile; fi
+    free -g | head -n 3
+    if [[ -n $swap_file ]]; then echo "CI swapfile enabled: ${swap_gb}G";
+    else echo "WARNING: swapfile NOT activated" >&2; fi
+    df -h "$WORK" | tail -n 1
   fi
   sudo sync 2>/dev/null || true
   echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true
   log "phase 1: analysis warm-up (m nothing)"
   start_tailer
-  m nothing -j"$JOBS" >>"$build_log" 2>&1 \
+  # setsid: siso/m group signalling on failure must not SIGTERM this script.
+  setsid -w m nothing -j"$JOBS" >>"$build_log" 2>&1 \
     || echo "WARNING: analysis warm-up failed; continuing to full build" >&2
   stop_tailer
   tail -n 60 "$build_log" || true
@@ -529,7 +535,7 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
 fi
 start_tailer
 build_rc=0
-m snow -j"$JOBS" >>"$build_log" 2>&1 || build_rc=$?
+setsid -w m snow -j"$JOBS" >>"$build_log" 2>&1 || build_rc=$?
 stop_tailer
 kill "$watchdog" 2>/dev/null || true
 tail -n 300 "$build_log" || true
