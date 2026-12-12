@@ -476,11 +476,20 @@ if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
   # hangs the step pipe). Phase 1 ("m nothing") forces analysis with a
   # temporary swapfile; phase 2 removes it (disk back for out/) and ninja
   # reuses the generated build.ninja instead of re-analyzing.
+  # systemd-oomd SIGTERMs the whole cgroup (this script included) under
+  # memory pressure; mask it so only the kernel OOM killer (SIGKILL to
+  # the largest RSS) can strike, which the phases below tolerate.
+  sudo systemctl stop systemd-oomd 2>/dev/null || true
+  sudo systemctl mask systemd-oomd 2>/dev/null || true
   swap_file=""
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
-  if [[ ${avail_gb:-0} -ge 24 && ! -e /swapfile ]]; then
-    sudo fallocate -l 12G /swapfile 2>/dev/null \
-      || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288 status=none
+  swap_gb=0
+  if [[ ${avail_gb:-0} -ge 28 ]]; then swap_gb=16;
+  elif [[ ${avail_gb:-0} -ge 22 ]]; then swap_gb=12;
+  elif [[ ${avail_gb:-0} -ge 18 ]]; then swap_gb=8; fi
+  if [[ $swap_gb -gt 0 && ! -e /swapfile ]]; then
+    sudo fallocate -l ${swap_gb}G /swapfile 2>/dev/null \
+      || sudo dd if=/dev/zero of=/swapfile bs=1M count=$((swap_gb * 1024)) status=none
     sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null \
       && sudo swapon /swapfile && swap_file=/swapfile
     [[ -n $swap_file ]] && echo "CI swapfile enabled for analysis phase"; df -h "$WORK" | tail -n 1
