@@ -456,8 +456,10 @@ df -h "$WORK" | tail -n 1
     if [[ ${avail_gb:-99} -lt 3 ]]; then
       echo "DISK GUARD: ${avail_gb}G left, stopping build" >&2
       du -sh out .repo 2>/dev/null >&2 || true
-      pkill -f soong_ui || true
-      pkill -f ninjad || true
+      pkill -9 -f soong_ui || true
+      pkill -9 -f soong_build || true
+      pkill -9 -f 'bin/siso' || true
+      pkill -9 -f ninjad || true
       exit 1
     fi
   done
@@ -467,7 +469,35 @@ watchdog=$!
 # get OOM-killed mid-analysis; cap Go heap so it GCs instead (swap absorbs
 # the rest at some speed cost).
 export GOMEMLIMIT=${GOMEMLIMIT:-6GiB}
-m snow -j"$JOBS" 2>&1 | tee "${ANDROID_BUILD_LOG:-$PROJECT/android-build.log}"
+build_log=${ANDROID_BUILD_LOG:-$PROJECT/android-build.log}
+if [[ ${DELETE_REPO_OBJECTS:-0} == 1 ]]; then
+  # CI analysis survival: soong analysis of the full tree exceeds the
+  # 16G no-swap runner's memory (oomd SIGTERM, orphaned soong_build then
+  # hangs the step pipe). Phase 1 ("m nothing") forces analysis with a
+  # temporary swapfile; phase 2 removes it (disk back for out/) and ninja
+  # reuses the generated build.ninja instead of re-analyzing.
+  swap_file=""
+  avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
+  if [[ ${avail_gb:-0} -ge 24 && ! -e /swapfile ]]; then
+    sudo fallocate -l 12G /swapfile 2>/dev/null \
+      || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288 status=none
+    sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null \
+      && sudo swapon /swapfile && swap_file=/swapfile
+    [[ -n $swap_file ]] && echo "CI swapfile enabled for analysis phase"; df -h "$WORK" | tail -n 1
+  fi
+  sudo sync 2>/dev/null || true
+  echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true
+  log "phase 1: analysis warm-up (m nothing)"
+  { m nothing -j"$JOBS" 2>&1 | tee -a "$build_log"; } \
+    || echo "WARNING: analysis warm-up failed; continuing to full build" >&2
+  if [[ -n $swap_file ]]; then
+    sudo swapoff "$swap_file" || true
+    sudo rm -f "$swap_file" || true
+    echo "CI swapfile removed before compile phase"; df -h "$WORK" | tail -n 1
+  fi
+  log "phase 2: full build (m snow)"
+fi
+m snow -j"$JOBS" 2>&1 | tee "$build_log"
 build_rc=${PIPESTATUS[0]}
 kill "$watchdog" 2>/dev/null || true
 if [[ $build_rc -eq 0 ]]; then
