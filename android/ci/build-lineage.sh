@@ -6,6 +6,8 @@
 #   LINEAGE_BRANCH              lineage branch to sync (default lineage-24.0)
 #   SNOWCASTLE_PARTITION_SCHEME normal|apfs (default normal)
 #   JOBS                        parallel jobs (default: nproc)
+#   PREBUILD_GUARD_GB           abort before compile below this free space
+#                               (default: 30; CI sets 18 on the 145G runner)
 #
 # This is a from-scratch LineageOS build: expect a multi-GB shallow sync and
 # hours of compile on a cold tree. It is meant for CI (see
@@ -18,6 +20,7 @@ LINEAGE_BRANCH=${LINEAGE_BRANCH:-lineage-24.0}
 SNOWCASTLE_PARTITION_SCHEME=${SNOWCASTLE_PARTITION_SCHEME:-normal}
 export SNOWCASTLE_PARTITION_SCHEME
 JOBS=${JOBS:-$(nproc)}
+PREBUILD_GUARD_GB=${PREBUILD_GUARD_GB:-30}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PROJECT=$(cd "$HERE/../.." && pwd)
 WORK=${LINEAGE_WORK:-"$PROJECT/lineage"}
@@ -193,8 +196,8 @@ df -h "$WORK" | tail -n 1
 # relied on this prune plus object dropping; it never fit, and correctness
 # wins. The df guard below still refuses to start a build that cannot fit.
 avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
-if [[ ${avail_gb:-0} -lt 25 ]]; then
-  echo "ERROR: only ${avail_gb}G free before build; refusing to fill the disk and lose the log" >&2
+if [[ ${avail_gb:-0} -lt $PREBUILD_GUARD_GB ]]; then
+  echo "ERROR: only ${avail_gb}G free before build (guard ${PREBUILD_GUARD_GB}G); refusing to fill the disk and lose the log" >&2
   exit 1
 fi
 echo "free before build: ${avail_gb}G"
@@ -219,8 +222,8 @@ source build/envsetup.sh
 breakfast snowcastle
 df -h "$WORK" | tail -n 1
 avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
-if [[ ${avail_gb:-0} -lt 30 ]]; then
-  echo "DISK GUARD after breakfast: only ${avail_gb}G free" >&2
+if [[ ${avail_gb:-0} -lt $PREBUILD_GUARD_GB ]]; then
+  echo "DISK GUARD after breakfast: only ${avail_gb}G free (guard ${PREBUILD_GUARD_GB}G)" >&2
   du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
   exit 1
 fi
@@ -409,8 +412,8 @@ else
   breakfast snowcastle
   df -h "$WORK" | tail -n 1
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
-  if [[ ${avail_gb:-0} -lt 30 ]]; then
-    echo "DISK GUARD after breakfast: only ${avail_gb}G free" >&2
+  if [[ ${avail_gb:-0} -lt $PREBUILD_GUARD_GB ]]; then
+    echo "DISK GUARD after breakfast: only ${avail_gb}G free (guard ${PREBUILD_GUARD_GB}G)" >&2
     du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
     exit 1
   fi
