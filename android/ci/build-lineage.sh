@@ -149,9 +149,10 @@ du -sh .repo 2>/dev/null || true
 du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emulator test/platform 2>/dev/null || true
 
 df -h "$WORK" | tail -n 1
-# Remove excluded trees if a previous fuller sync left them behind.
-rm -rf external/emulator prebuilts/android-emulator prebuilts/qemu-kernel \
-  test/cts-root test/catbox test/dittosuite 2>/dev/null || true
+# (No tree deletions here: excluded-module roulette beneath — soong's
+# global analysis needs every project's Android.bp present. Only the
+# device-tree and old-NDK prunes below remain, proven safe: no kept
+# Android.bp references modules from other vendors' device trees.)
 df -h "$WORK" | tail -n 1
 # No other post-sync pruning: soong analysis loads every Android.bp in the tree
 # and resolves module references globally, so deleting "unused" dirs
