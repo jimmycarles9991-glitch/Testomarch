@@ -117,7 +117,7 @@ EXCLUDE_PREFIXES = (
     # global analysis requires (lint_api in cmdline-tools, libwinpthread
     # in gcc prebuilts, csuite_test in suite_harness, vts-tradefed in vts).
     "external/emulator", "prebuilts/android-emulator", "prebuilts/qemu-kernel",
-    "test/cts-root", "test/catbox", "test/dittosuite", "test/mlts/",
+    "test/cts-root", "test/catbox", "test/dittosuite",
 )
 paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
 print(f"{len(paths)} merged projects (notdefault + excluded)", file=sys.stderr)
@@ -154,7 +154,7 @@ du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emu
 df -h "$WORK" | tail -n 1
 # Remove excluded trees if a previous fuller sync left them behind.
 rm -rf external/emulator prebuilts/android-emulator prebuilts/qemu-kernel \
-  test/cts-root test/catbox test/dittosuite test/mlts 2>/dev/null || true
+  test/cts-root test/catbox test/dittosuite 2>/dev/null || true
 df -h "$WORK" | tail -n 1
 # No other post-sync pruning: soong analysis loads every Android.bp in the tree
 # and resolves module references globally, so deleting "unused" dirs
