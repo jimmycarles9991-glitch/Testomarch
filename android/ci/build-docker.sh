@@ -17,6 +17,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 PROJECT=$(cd "$HERE/../.." && pwd)
 
 [[ -d $DRIVE && -w $DRIVE ]] || { echo "$DRIVE must exist and be writable (mount the drive first)" >&2; exit 1; }
+mountpoint -q "$DRIVE" || { echo "$DRIVE is not a mountpoint (drive unmounted?); refusing to bind-mount an empty local dir instead of the drive" >&2; exit 1; }
 fstype=$(stat -f -c %T "$DRIVE")
 free_gb=$(df --output=avail -BG "$DRIVE" | tail -n 1 | tr -dc '0-9')
 echo "drive: $DRIVE (fs=$fstype, ${free_gb}G free)"
