@@ -111,10 +111,13 @@ while stack:
 # kept). They also keep the soong graph small enough for an 11G host: with
 # the full tree synced, analysis OOMs. Everything else stays synced.
 EXCLUDE_PREFIXES = (
-    "prebuilts/gcc/", "kernel/prebuilts/", "external/emulator",
-    "prebuilts/android-emulator", "prebuilts/qemu-kernel",
+    # Emulator/qemu and the named test suites are never in this product and
+    # their absence produced no undefined-module errors in earlier passes.
+    # Everything else stays synced: prebuilts otherwise provide modules the
+    # global analysis requires (lint_api in cmdline-tools, libwinpthread
+    # in gcc prebuilts, csuite_test in suite_harness, vts-tradefed in vts).
+    "external/emulator", "prebuilts/android-emulator", "prebuilts/qemu-kernel",
     "test/cts-root", "test/catbox", "test/dittosuite", "test/mlts/",
-    "prebuilts/abi-dumps/",
 )
 paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
 print(f"{len(paths)} merged projects (notdefault + excluded)", file=sys.stderr)
@@ -150,9 +153,8 @@ du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emu
 
 df -h "$WORK" | tail -n 1
 # Remove excluded trees if a previous fuller sync left them behind.
-rm -rf prebuilts/gcc kernel/prebuilts external/emulator prebuilts/android-emulator \
-  prebuilts/qemu-kernel test/cts-root test/catbox test/dittosuite test/mlts \
-  prebuilts/abi-dumps 2>/dev/null || true
+rm -rf external/emulator prebuilts/android-emulator prebuilts/qemu-kernel \
+  test/cts-root test/catbox test/dittosuite test/mlts 2>/dev/null || true
 df -h "$WORK" | tail -n 1
 # No other post-sync pruning: soong analysis loads every Android.bp in the tree
 # and resolves module references globally, so deleting "unused" dirs
