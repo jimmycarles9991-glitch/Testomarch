@@ -105,13 +105,17 @@ while stack:
             groups = [g.strip() for g in (el.get("groups") or "").split(",")]
             if "notdefault" not in groups:
                 paths.add(el.get("path"))
-# No exclusions beyond notdefault: soong analysis resolves the module
-# graph globally, and every excluded family tried so far turned out to
-# provide a referenced module (lint_api, csuite_test, vts-tradefed,
-# libwinpthread, trusty_qemu_shared_files...). Sync the full tree; the
-# device-tree prune below is the only deletion kept (no kept Android.bp
-# references other vendors' device trees — proven across analysis passes).
-EXCLUDE_PREFIXES = ()
+# Exclusions limited to families whose absence produced no undefined-module
+# errors in earlier analysis passes, and whose bp files bloat the graph
+# enough to OOM an 11G host (full-tree analysis was killed at 11-14 min
+# twice; the excluded-set analysis completed in minutes). Everything that
+# provides a referenced module stays: cmdline-tools (lint_api), gcc
+# prebuilts (libwinpthread), kernel/abi prebuilts, suite_harness/vts/mlts
+# (csuite_test, vts-tradefed, benchmark libs), all clang versions.
+EXCLUDE_PREFIXES = (
+    "external/emulator", "prebuilts/android-emulator", "prebuilts/qemu-kernel",
+    "test/cts-root", "test/catbox", "test/dittosuite",
+)
 paths = {p for p in paths if not p.startswith(EXCLUDE_PREFIXES)}
 print(f"{len(paths)} merged projects (notdefault excluded)", file=sys.stderr)
 print("\n".join(sorted(paths)))
@@ -146,10 +150,8 @@ du -sh kernel/prebuilts prebuilts/clang prebuilts/gcc prebuilts/ndk external/emu
 
 df -h "$WORK" | tail -n 1
 # Remove excluded trees if a previous fuller sync left them behind.
-# (No tree deletions here: excluded-module roulette beneath — soong's
-# global analysis needs every project's Android.bp present. Only the
-# device-tree and old-NDK prunes below remain, proven safe: no kept
-# Android.bp references modules from other vendors' device trees.)
+rm -rf external/emulator prebuilts/android-emulator prebuilts/qemu-kernel \
+  test/cts-root test/catbox test/dittosuite 2>/dev/null || true
 df -h "$WORK" | tail -n 1
 # No other post-sync pruning: soong analysis loads every Android.bp in the tree
 # and resolves module references globally, so deleting "unused" dirs
