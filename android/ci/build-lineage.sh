@@ -136,7 +136,7 @@ for chunk in /tmp/chunk-*; do
   repo sync -c --prune --optimized-fetch --no-tags --no-clone-bundle -j"$JOBS" $(cat "$chunk")
   df -h "$WORK" | tail -n 1
   avail_gb=$(df --output=avail -BG "$WORK" | tail -n 1 | tr -dc '0-9')
-  if [[ ${avail_gb:-0} -lt 35 ]]; then
+  if [[ ${avail_gb:-0} -lt ${DISK_GUARD_GB:-35} ]]; then
     echo "DISK GUARD after sync chunk $chunk: only ${avail_gb}G free" >&2
     du -sh ./* .repo 2>/dev/null | sort -h | tail -n 20 >&2 || true
     exit 1

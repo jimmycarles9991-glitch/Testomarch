@@ -39,6 +39,7 @@ jobs:
       SNOWCASTLE_PARTITION_SCHEME: ${{ inputs.partition_scheme }}
       LINEAGE_BRANCH: ${{ inputs.lineage_branch }}
       DELETE_REPO_OBJECTS: '1'
+      DISK_GUARD_GB: '12'
     steps:
       - uses: actions/checkout@v4
         with:
